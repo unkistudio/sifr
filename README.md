@@ -1,0 +1,108 @@
+# Sifr
+
+A desktop app that turns a track, a background image and two lines of text into an HD
+music visualiser video. Everything runs locally — no upload, no account, no server.
+
+## What it does
+
+1. Drop in an audio file (MP3, WAV, FLAC, M4A, OGG, Opus) and a background image.
+2. Title and artist are read from the file's ID3 tags where available, and stay editable.
+3. A neon spectrum ring is built from the audio: 64–256 mirrored ticks with bass-driven
+   scale, onset pulses, peak-hold caps and bloom. The artwork sits in the centre as a
+   slowly rotating disc, washed through a filmic composite.
+4. A now-playing block along the bottom carries the title, artist, track waveform and a
+   glowing song timeline — all driven by the playhead.
+5. Preview it live, then export to MP4 (or WebM) at 1080p, 30 or 60 fps.
+
+## Requirements
+
+- Windows 10 or 11
+- WebGL 2 and WebCodecs, both of which ship with Electron's Chromium
+- No external binaries. There is no bundled ffmpeg and no GPL code anywhere in the
+  pipeline — encoding runs through WebCodecs and muxing through mediabunny.
+
+## Commands
+
+```
+npm install
+npm run dev        # Electron + Vite with hot reload
+npm run typecheck  # tsc --noEmit
+npm run build      # build main, preload and renderer into out/
+npm run dist       # build and produce an NSIS installer in release/
+```
+
+## Output
+
+| Setting | Value |
+| --- | --- |
+| Aspect | 16:9 (1920×1080), 9:16 (1080×1920), 1:1 (1080×1080) |
+| Frame rate | 30 or 60 fps |
+| Video | H.264 High profile, ~18 Mbps at 1080p60 (VP9 fallback in WebM) |
+| Audio | AAC, 320 kbps downward (Opus fallback), streamed from the decoded source |
+| Container | MP4, or WebM when the machine cannot encode H.264 + AAC |
+
+Bitrate scales with pixel rate, so 1080p30 lands near 9 Mbps and the portrait and square
+outputs keep the same quality per pixel.
+
+Codecs are negotiated at export time, not assumed. Every rung is verified with
+`VideoEncoder.isConfigSupported` / `AudioEncoder.isConfigSupported` using the exact
+resolution, frame rate and bitrate that will be encoded — including the AAC bitrate ladder
+(320 → 256 → 192 → 160 kbps) and the H.264 profile/level ladder. The dock shows the pair
+that was actually selected.
+
+## How it works
+
+The whole product rests on one rule: **every frame is a pure function of its timestamp.**
+There is no `requestAnimationFrame` clock in the render path and no random number without
+a fixed seed, so the preview and the exported file agree exactly.
+
+```
+audio file
+  └─ decode (Web Audio, 48 kHz) ──► mono PCM
+        └─ analysis (offline, once)
+              ├─ FFT 2048 / hop 512 → 72 log bands
+              ├─ attack/release smoothing + decaying peaks
+              ├─ spectral flux → onset envelope
+              ├─ bass band energy
+              └─ peak waveform (400 buckets, for the timeline)
+                    │
+artwork ── palette (k-means) ──┤
+                              ▼
+   scene pass (HDR target): background · disc · ring · particles
+                              │
+                              ├─ bright pass ── ½ res ── blur H/V
+                              │                     └─ downsample ── ¼ res ── blur H/V
+                              ▼
+   composite: scene + bloom · chromatic aberration · vignette · grain
+                              │
+                              ▼
+   2D composite: waveform · timeline · title & artist (crisp, unbloomed)
+```
+
+The overlay is painted after post-processing on purpose — bloom and aberration never touch
+the type, so it stays sharp while everything behind it glows.
+
+A 3½ minute track is about 12,600 frames at 60 fps. Frames stream one at a time into the
+encoder, so memory stays flat regardless of length: a 500 MB file never sits in RAM.
+
+## Layout
+
+```
+src/
+  main/            window, dialogs, IPC, positioned file writes
+  preload/         contextBridge surface (no node in the renderer)
+  shared/          IPC types shared by both sides
+  renderer/src/
+    core/audio/    decode, FFT, analysis, ID3 tags, playback
+    core/artwork/  image loading, k-means palette extraction
+    core/render/   shaders, framebuffers, scene orchestration, overlay typography
+    core/export/   codec probing, frame loop, muxing
+    components/    the single-window UI
+    store.ts       application state (zustand)
+```
+
+## Privacy
+
+Files are read only after you pick them: the main process keeps an allow-list of paths
+returned by the open and save dialogs, and refuses everything else. Nothing leaves the
+machine.

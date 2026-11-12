@@ -1,0 +1,205 @@
+import { Slider } from './Slider'
+import { Segmented } from './Segmented'
+import { Toggle } from './Toggle'
+import { useSifr } from '../store'
+
+const percent = (value: number): string => `${Math.round(value * 100)}%`
+
+export function StyleRail(): React.JSX.Element {
+  const style = useSifr((state) => state.style)
+  const patch = useSifr((state) => state.patchStyle)
+  const reset = useSifr((state) => state.resetStyle)
+
+  return (
+    <aside className="rail">
+      <section>
+        <div className="section-title">
+          <span>Ring</span>
+          <button type="button" className="btn-ghost" onClick={reset}>
+            Reset
+          </button>
+        </div>
+
+        <Slider
+          label="Bars"
+          value={style.density}
+          min={24}
+          max={128}
+          step={2}
+          format={(value) => `${Math.round(value)}`}
+          onChange={(density) => patch({ density })}
+        />
+        <Slider
+          label="Glow"
+          value={style.glow}
+          min={0}
+          max={2}
+          step={0.02}
+          format={percent}
+          onChange={(glow) => patch({ glow })}
+        />
+        <Slider
+          label="Bloom"
+          value={style.bloom}
+          min={0}
+          max={2}
+          step={0.02}
+          format={percent}
+          onChange={(bloom) => patch({ bloom })}
+        />
+        <Slider
+          label="Reactivity"
+          value={style.reactivity}
+          min={0.3}
+          max={2}
+          step={0.02}
+          format={(value) => `${value.toFixed(1)}×`}
+          onChange={(reactivity) => patch({ reactivity })}
+        />
+      </section>
+
+      <section>
+        <div className="section-title">Motion</div>
+        <Slider
+          label="Particles"
+          value={style.particles}
+          min={0}
+          max={1}
+          step={0.02}
+          format={percent}
+          onChange={(particles) => patch({ particles })}
+        />
+        <Slider
+          label="Aberration"
+          value={style.aberration}
+          min={0}
+          max={1}
+          step={0.02}
+          format={percent}
+          onChange={(aberration) => patch({ aberration })}
+        />
+        <Slider
+          label="Disc spin"
+          value={style.discSpin}
+          min={0}
+          max={24}
+          step={0.5}
+          format={(value) => `${value.toFixed(0)}°/s`}
+          onChange={(discSpin) => patch({ discSpin })}
+        />
+        <Slider
+          label="Zoom"
+          value={style.zoom}
+          min={1}
+          max={1.35}
+          step={0.01}
+          format={(value) => `${value.toFixed(2)}×`}
+          onChange={(zoom) => patch({ zoom })}
+        />
+      </section>
+
+      <section>
+        <div className="section-title">Backdrop</div>
+        <Slider
+          label="Blur"
+          value={style.blur}
+          min={0}
+          max={1}
+          step={0.01}
+          format={percent}
+          onChange={(blur) => patch({ blur })}
+        />
+        <Slider
+          label="Dim"
+          value={style.dim}
+          min={0}
+          max={0.85}
+          step={0.01}
+          format={percent}
+          onChange={(dim) => patch({ dim })}
+        />
+        <Slider
+          label="Grain"
+          value={style.grain}
+          min={0}
+          max={0.16}
+          step={0.005}
+          format={(value) => `${Math.round(value * 625)}%`}
+          onChange={(grain) => patch({ grain })}
+        />
+        <Slider
+          label="Vignette"
+          value={style.vignette}
+          min={0}
+          max={0.9}
+          step={0.02}
+          format={percent}
+          onChange={(vignette) => patch({ vignette })}
+        />
+      </section>
+
+      <section>
+        <div className="section-title">Colour</div>
+        <Segmented
+          options={[
+            { value: 'auto', label: 'From artwork' },
+            { value: 'custom', label: 'Custom' }
+          ]}
+          value={style.paletteMode}
+          onChange={(paletteMode) => patch({ paletteMode: paletteMode as 'auto' | 'custom' })}
+        />
+        {style.paletteMode === 'custom' && (
+          <div className="swatches">
+            <input
+              type="color"
+              className="color-input"
+              value={style.accent}
+              onChange={(event) => patch({ accent: event.target.value })}
+              aria-label="Primary colour"
+            />
+            <input
+              type="color"
+              className="color-input"
+              value={style.accentAlt}
+              onChange={(event) => patch({ accentAlt: event.target.value })}
+              aria-label="Secondary colour"
+            />
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="section-title">Overlay</div>
+        <Segmented
+          options={[
+            { value: 'bottom', label: 'Bottom' },
+            { value: 'none', label: 'Off' }
+          ]}
+          value={style.textPosition}
+          onChange={(textPosition) => patch({ textPosition: textPosition as 'bottom' | 'none' })}
+        />
+        <Slider
+          label="Text size"
+          value={style.textScale}
+          min={0.6}
+          max={1.6}
+          step={0.02}
+          format={percent}
+          onChange={(textScale) => patch({ textScale })}
+        />
+        <div className="toggle-list">
+          <Toggle
+            label="Waveform"
+            checked={style.showWaveform}
+            onChange={(showWaveform) => patch({ showWaveform })}
+          />
+          <Toggle
+            label="Timeline"
+            checked={style.showTimeline}
+            onChange={(showTimeline) => patch({ showTimeline })}
+          />
+        </div>
+      </section>
+    </aside>
+  )
+}
