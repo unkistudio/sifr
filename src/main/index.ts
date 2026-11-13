@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, type PickedFile } from '../shared/api'
+import appIcon from '../../build/icon.png?asset'
 
 const isDev = !app.isPackaged
 
@@ -22,6 +23,7 @@ function createWindow(): void {
     minHeight: 860,
     show: false,
     title: 'Sifr',
+    icon: process.platform === 'linux' ? appIcon : undefined,
     backgroundColor: '#08080a',
     autoHideMenuBar: true,
     webPreferences: {
@@ -79,6 +81,15 @@ async function statFile(path: string): Promise<PickedFile> {
   return { path, name: basename(path), size: info.size }
 }
 
+/** Some minimal Linux setups have no XDG videos directory, so fall back home. */
+function defaultExportDirectory(): string {
+  try {
+    return app.getPath('videos')
+  } catch {
+    return app.getPath('home')
+  }
+}
+
 function registerIpc(): void {
   ipcMain.handle('dialog:audio', async (): Promise<PickedFile | null> => {
     const result = await dialog.showOpenDialog({
@@ -113,7 +124,7 @@ function registerIpc(): void {
   ipcMain.handle('dialog:save', async (_event, defaultName: string): Promise<string | null> => {
     const result = await dialog.showSaveDialog({
       title: 'Export video',
-      defaultPath: join(app.getPath('videos'), defaultName),
+      defaultPath: join(defaultExportDirectory(), defaultName),
       filters: [
         { name: 'MP4 video', extensions: ['mp4'] },
         { name: 'WebM video', extensions: ['webm'] }
@@ -209,7 +220,7 @@ if (!locked) {
   })
 
   void app.whenReady().then(() => {
-    app.setAppUserModelId('app.sifr.desktop')
+    if (process.platform === 'win32') app.setAppUserModelId('app.sifr.desktop')
     Menu.setApplicationMenu(null)
     applyContentSecurityPolicy()
     registerIpc()

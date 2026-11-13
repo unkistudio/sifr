@@ -16,7 +16,7 @@ music visualiser video. Everything runs locally — no upload, no account, no se
 
 ## Requirements
 
-- Windows 10 or 11
+- Windows 10 or 11 (x64), or a 64-bit Linux distribution via the AppImage
 - WebGL 2 and WebCodecs, both of which ship with Electron's Chromium
 - No external binaries. There is no bundled ffmpeg and no GPL code anywhere in the
   pipeline — encoding runs through WebCodecs and muxing through mediabunny.
@@ -28,8 +28,26 @@ npm install
 npm run dev        # Electron + Vite with hot reload
 npm run typecheck  # tsc --noEmit
 npm run build      # build main, preload and renderer into out/
-npm run dist       # build and produce an NSIS installer in release/
+npm run dist       # package for the current OS
+npm run dist:win   # Windows NSIS installer in release/
+npm run dist:linux # Linux AppImage in release/
 ```
+
+## Linux
+
+`npm run dist:linux` writes an AppImage to `release/`:
+
+```
+chmod +x release/Sifr-*.AppImage
+./release/Sifr-*.AppImage
+```
+
+On Ubuntu 24.04 the AppImage runtime needs FUSE 2 (`sudo apt install libfuse2t64`).
+Without it, run `./release/Sifr-*.AppImage --appimage-extract-and-run`.
+
+Chromium on Linux normally exposes VP9 and Opus encoders but not H.264 or AAC, so
+Sifr exports WebM on Linux. The pair shown in the dock is the one that will be used;
+MP4 is available on platforms whose Chromium provides H.264 + AAC.
 
 ## Output
 
@@ -39,7 +57,7 @@ npm run dist       # build and produce an NSIS installer in release/
 | Frame rate | 30 or 60 fps |
 | Video | H.264 High profile, ~18 Mbps at 1080p60 (VP9 fallback in WebM) |
 | Audio | AAC, 320 kbps downward (Opus fallback), streamed from the decoded source |
-| Container | MP4, or WebM when the machine cannot encode H.264 + AAC |
+| Container | MP4 where the platform exposes H.264 + AAC, otherwise WebM (VP9 + Opus) |
 
 Bitrate scales with pixel rate, so 1080p30 lands near 9 Mbps and the portrait and square
 outputs keep the same quality per pixel.

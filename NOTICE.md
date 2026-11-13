@@ -17,12 +17,17 @@ Chromium; distributing them is covered by the Electron runtime's own licensing.
 
 ## Code signing
 
-The `dist` script produces an unsigned NSIS installer. Before shipping, add a certificate:
+The `dist:win` script produces an unsigned NSIS installer. Before shipping, add a
+certificate:
 
 ```
 set CSC_LINK=path\to\certificate.pfx
 set CSC_KEY_PASSWORD=your-password
-npm run dist
+npm run dist:win
 ```
 
 Without a signature Windows SmartScreen will warn on first run.
+
+The `dist:linux` AppImage is unsigned as well. Linux does not require a signature for
+direct downloads; add one if you later distribute through a repository or store that
+enforces it.
