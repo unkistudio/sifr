@@ -10,6 +10,7 @@ import {
 import type { Track } from '../audio/decode'
 import type { Palette } from '../artwork/palette'
 import type { Logo } from '../artwork/logo'
+import type { FfmpegInfo } from '../../../../shared/api'
 import type { VisualScene, StyleState } from '../render/scene'
 
 export type ExportSettings = {
@@ -60,6 +61,50 @@ export type ExportResult = {
   path: string
   size: number
   plan: EncodePlan
+}
+
+export type ExportOption = {
+  container: 'mp4' | 'webm'
+  viaFfmpeg: boolean
+  renderPlan: EncodePlan
+  label: string
+}
+
+/**
+ * Turns the native WebCodecs plans into the export choices the UI can offer.
+ * On Linux, a system FFmpeg can provide the H.264/AAC MP4 that Chromium cannot.
+ */
+export function buildExportOptions(plans: EncodePlan[], ffmpeg: FfmpegInfo): ExportOption[] {
+  const nativeMp4 = plans.find((plan) => plan.container === 'mp4')
+  const webm = plans.find((plan) => plan.container === 'webm')
+  const options: ExportOption[] = []
+
+  if (nativeMp4) {
+    options.push({
+      container: 'mp4',
+      viaFfmpeg: false,
+      renderPlan: nativeMp4,
+      label: nativeMp4.label
+    })
+  } else if (ffmpeg.available && webm) {
+    options.push({
+      container: 'mp4',
+      viaFfmpeg: true,
+      renderPlan: webm,
+      label: 'MP4 · H.264 + AAC (FFmpeg)'
+    })
+  }
+
+  if (webm) {
+    options.push({
+      container: 'webm',
+      viaFfmpeg: false,
+      renderPlan: webm,
+      label: webm.label
+    })
+  }
+
+  return options
 }
 
 export class ExportCancelled extends Error {

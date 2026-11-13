@@ -816,6 +816,15 @@ select {
   white-space: nowrap;
 }
 
+.dock-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
 .dock-spacer {
   flex: 1;
 }

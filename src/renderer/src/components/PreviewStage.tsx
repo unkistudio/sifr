@@ -177,7 +177,10 @@ export function PreviewStage(): React.JSX.Element {
           {exporting.active && (
             <div className="busy-overlay">
               <div className="busy-card">
-                <p>Rendering {Math.round(exporting.ratio * 100)}%</p>
+                <p>
+                  {exporting.phase === 'converting' ? 'Converting to MP4' : 'Rendering'}{' '}
+                  {Math.round(exporting.ratio * 100)}%
+                </p>
                 <div className="progress-track">
                   <div
                     className="progress-bar"
@@ -187,7 +190,9 @@ export function PreviewStage(): React.JSX.Element {
                 <small>
                   {exporting.phase === 'preparing'
                     ? 'Preparing encoder'
-                    : `${formatEta(exporting.etaSeconds)} · ${Math.round(exporting.framesPerSecond)} fps`}
+                    : exporting.phase === 'converting'
+                      ? `Converting to MP4${exporting.etaSeconds > 0 ? ` · ${formatEta(exporting.etaSeconds)}` : ''}`
+                      : `${formatEta(exporting.etaSeconds)} · ${Math.round(exporting.framesPerSecond)} fps`}
                 </small>
                 <button type="button" className="btn-ghost" onClick={cancelExport}>
                   Cancel

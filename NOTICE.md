@@ -15,6 +15,13 @@ implementation inside Electron, and containers are muxed in JavaScript.
 Codec implementations (H.264, AAC, VP9, Opus) are provided by the platform and by
 Chromium; distributing them is covered by the Electron runtime's own licensing.
 
+## Optional system FFmpeg
+
+On Linux, Sifr can invoke an FFmpeg binary installed by the user to transcode its WebM
+output into H.264/AAC MP4. FFmpeg is not bundled or distributed with Sifr. The installed
+binary, its licence, and any codec patent or licensing obligations are supplied by the
+user or their distribution.
+
 ## Code signing
 
 The `dist:win` script produces an unsigned NSIS installer. Before shipping, add a

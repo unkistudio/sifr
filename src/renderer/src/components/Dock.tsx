@@ -1,5 +1,6 @@
 import { Segmented } from './Segmented'
 import { ExportIcon } from './Icons'
+import { InfoTip } from './InfoTip'
 import {
   bitrateFor,
   dimensionsFor,
@@ -26,6 +27,8 @@ export function Dock(): React.JSX.Element {
   const patchConfig = useSifr((state) => state.patchConfig)
   const exporting = useSifr((state) => state.exporting)
   const plan = useSifr((state) => state.plan)
+  const options = useSifr((state) => state.options)
+  const ffmpeg = useSifr((state) => state.ffmpeg)
   const planError = useSifr((state) => state.planError)
   const runExport = useSifr((state) => state.runExport)
   const cancelExport = useSifr((state) => state.cancelExport)
@@ -35,6 +38,10 @@ export function Dock(): React.JSX.Element {
   const bitrate = bitrateFor(width, height, config.fps, config.quality)
   const estimate = track ? estimateSeconds(track.duration, width, height, config.fps) : 0
   const codecLabel = plan ? plan.label : planError ? 'No encoder available' : 'Checking encoder…'
+  const needsFfmpeg =
+    ffmpeg?.platform === 'linux' &&
+    !ffmpeg.available &&
+    !options.some((option) => option.container === 'mp4')
 
   return (
     <footer className="dock">
@@ -74,7 +81,18 @@ export function Dock(): React.JSX.Element {
       <div className="dock-spacer" />
 
       <span className="dock-readout">{codecLabel}</span>
-      {ready && <span className="dock-readout">≈ {formatEstimate(estimate)} to render</span>}
+      {needsFfmpeg && !exporting.active && (
+        <span className="dock-hint">
+          MP4 needs FFmpeg
+          <InfoTip
+            label="MP4 export"
+            text="MP4 needs FFmpeg with libx264 and AAC. Ubuntu/Debian: sudo apt install ffmpeg. Fedora: install FFmpeg from RPM Fusion. Arch: sudo pacman -S ffmpeg."
+          />
+        </span>
+      )}
+      {ready && !exporting.active && (
+        <span className="dock-readout">≈ {formatEstimate(estimate)} to render</span>
+      )}
 
       {exporting.active ? (
         <div className="export-status">

@@ -21,8 +21,8 @@ music visualiser video. Everything runs locally — no upload, no account, no se
 
 - Windows 10 or 11 (x64), or a 64-bit Linux distribution via the AppImage
 - WebGL 2 and WebCodecs, both of which ship with Electron's Chromium
-- No external binaries. There is no bundled ffmpeg and no GPL code anywhere in the
-  pipeline — encoding runs through WebCodecs and muxing through mediabunny.
+- No bundled media binaries. WebM export uses WebCodecs and mediabunny; Linux MP4
+  export can use an FFmpeg installed on your system.
 
 ## Commands
 
@@ -49,8 +49,18 @@ On Ubuntu 24.04 the AppImage runtime needs FUSE 2 (`sudo apt install libfuse2t64
 Without it, run `./release/Sifr-*.AppImage --appimage-extract-and-run`.
 
 Chromium on Linux normally exposes VP9 and Opus encoders but not H.264 or AAC, so
-Sifr exports WebM on Linux. The pair shown in the dock is the one that will be used;
-MP4 is available on platforms whose Chromium provides H.264 + AAC.
+Sifr's built-in encoder produces WebM on Linux. For an Instagram/TikTok-compatible
+H.264/AAC MP4, Sifr can use an FFmpeg you install yourself:
+
+```
+sudo apt install ffmpeg        # Ubuntu/Debian
+sudo dnf install ffmpeg        # Fedora, after enabling RPM Fusion
+sudo pacman -S ffmpeg          # Arch
+```
+
+The binary must include `libx264` and `aac`. Sifr ships no FFmpeg; if it is missing or
+lacks those encoders, MP4 is disabled and Sifr exports WebM. The dock shows an install
+hint when that happens.
 
 ## Output
 
@@ -58,9 +68,9 @@ MP4 is available on platforms whose Chromium provides H.264 + AAC.
 | --- | --- |
 | Aspect | 16:9 (1920×1080), 9:16 (1080×1920), 1:1 (1080×1080) |
 | Frame rate | 30 or 60 fps |
-| Video | H.264 High profile, ~18 Mbps at 1080p60 (VP9 fallback in WebM) |
-| Audio | AAC, 320 kbps downward (Opus fallback), streamed from the decoded source |
-| Container | MP4 where the platform exposes H.264 + AAC, otherwise WebM (VP9 + Opus) |
+| Video | H.264 High profile via WebCodecs, or libx264 via system FFmpeg on Linux (VP9 fallback) |
+| Audio | AAC via WebCodecs or FFmpeg (Opus fallback), streamed from the decoded source |
+| Container | MP4 (native or via system FFmpeg), with WebM as the fallback |
 
 Bitrate scales with pixel rate, so 1080p30 lands near 9 Mbps and the portrait and square
 outputs keep the same quality per pixel.
@@ -68,8 +78,11 @@ outputs keep the same quality per pixel.
 Codecs are negotiated at export time, not assumed. Every rung is verified with
 `VideoEncoder.isConfigSupported` / `AudioEncoder.isConfigSupported` using the exact
 resolution, frame rate and bitrate that will be encoded — including the AAC bitrate ladder
-(320 → 256 → 192 → 160 kbps) and the H.264 profile/level ladder. The dock shows the pair
-that was actually selected.
+(320 → 256 → 192 → 160 kbps) and the H.264 profile/level ladder. On Linux, where Chromium
+usually lacks H.264 and AAC, Sifr checks for a system FFmpeg and renders WebM before
+transcoding it to H.264/AAC MP4. The FFmpeg path uses H.264 High, `yuv420p`, CRF 18,
+AAC-LC at 128 kbps/48 kHz and `+faststart` so the result fits Instagram's limits. The
+dock shows the path that will be used.
 
 ## How it works
 

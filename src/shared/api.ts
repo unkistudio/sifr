@@ -16,16 +16,41 @@ export type RuntimeInfo = {
   platform: string
 }
 
+export type FfmpegInfo = {
+  available: boolean
+  hasH264: boolean
+  hasAac: boolean
+  version: string | null
+  platform: string
+}
+
+export type TranscodeProgress = {
+  jobId: string
+  ratio: number
+  seconds: number
+}
+
 export type SifrApi = {
   openAudio(): Promise<PickedFile | null>
   openImage(): Promise<PickedFile | null>
   openLogo(): Promise<PickedFile | null>
   readFile(path: string): Promise<Uint8Array>
-  chooseExportPath(defaultName: string): Promise<string | null>
+  chooseExportPath(defaultName: string, containers: string[]): Promise<string | null>
   beginExport(path: string): Promise<{ id: string }>
   writeExport(id: string, position: number, data: Uint8Array): Promise<void>
   finishExport(id: string): Promise<ExportSinkInfo>
   abortExport(id: string): Promise<void>
+  ffmpegInfo(): Promise<FfmpegInfo>
+  createTempExportPath(extension: string): Promise<string>
+  transcodeToMp4(
+    inputPath: string,
+    outputPath: string,
+    duration: number,
+    jobId: string
+  ): Promise<ExportSinkInfo>
+  cancelTranscode(jobId: string): Promise<void>
+  onTranscodeProgress(callback: (progress: TranscodeProgress) => void): number
+  offTranscodeProgress(id: number): void
   reveal(path: string): Promise<void>
   info(): Promise<RuntimeInfo>
 }

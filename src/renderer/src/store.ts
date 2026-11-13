@@ -7,18 +7,24 @@ import { loadLogo as readLogo, type Logo } from './core/artwork/logo'
 import { DEFAULT_STYLE, VisualScene, type StyleState } from './core/render/scene'
 import { ensureFonts } from './core/render/overlay'
 import {
+  buildExportOptions,
   EncodeSetupError,
   ExportCancelled,
   exportVideo,
   negotiatePlans,
-  type EncodePlan
+  type ExportOption
 } from './core/export/encode'
 import { formatBytes, safeFileName, stripExtension } from './lib/format'
-import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES, MAX_LOGO_BYTES } from '../../shared/api'
+import {
+  MAX_AUDIO_BYTES,
+  MAX_IMAGE_BYTES,
+  MAX_LOGO_BYTES,
+  type FfmpegInfo
+} from '../../shared/api'
 
 export type Aspect = '16:9' | '9:16' | '1:1'
 export type ExportConfig = { aspect: Aspect; fps: 30 | 60; quality: 'standard' | 'high' }
-export type ExportPhase = 'idle' | 'preparing' | 'rendering' | 'finishing'
+export type ExportPhase = 'idle' | 'preparing' | 'rendering' | 'converting' | 'finishing'
 
 export type ExportState = {
   active: boolean
@@ -41,7 +47,9 @@ type State = {
   artist: string
   style: StyleState
   config: ExportConfig
-  plan: EncodePlan | null
+  plan: ExportOption | null
+  options: ExportOption[]
+  ffmpeg: FfmpegInfo | null
   planError: string | null
   busy: Busy | null
   exporting: ExportState
@@ -119,6 +127,8 @@ export const useSifr = create<State>()((set, get) => ({
   style: DEFAULT_STYLE,
   config: { aspect: '16:9', fps: 60, quality: 'high' },
   plan: null,
+  options: [],
+  ffmpeg: null,
   planError: null,
   busy: null,
   exporting: idleExport,
@@ -141,11 +151,24 @@ export const useSifr = create<State>()((set, get) => ({
     const bitrate = bitrateFor(width, height, fps, get().config.quality)
     try {
       const plans = await negotiatePlans({ width, height, fps, bitrate })
+      let ffmpeg: FfmpegInfo = {
+        available: false,
+        hasH264: false,
+        hasAac: false,
+        version: null,
+        platform: 'unknown'
+      }
+      try {
+        ffmpeg = await window.sifr.ffmpegInfo()
+      } catch {
+        /* keep native plans if the probe fails */
+      }
       if (token !== planToken) return
-      set({ plan: plans[0], planError: null })
+      const options = buildExportOptions(plans, ffmpeg)
+      set({ plan: options[0] ?? null, options, ffmpeg, planError: null })
     } catch (error) {
       if (token !== planToken) return
-      set({ plan: null, planError: describe(error) })
+      set({ plan: null, options: [], planError: describe(error) })
     }
   },
 
@@ -237,26 +260,55 @@ export const useSifr = create<State>()((set, get) => ({
     const bitrate = bitrateFor(width, height, fps, state.config.quality)
     const settings = { width, height, fps, bitrate }
 
-    let plans: EncodePlan[]
+    let options: ExportOption[]
+    let ffmpeg: FfmpegInfo
     try {
-      plans = await negotiatePlans(settings)
+      const plans = await negotiatePlans(settings)
+      try {
+        ffmpeg = await window.sifr.ffmpegInfo()
+      } catch {
+        ffmpeg = {
+          available: false,
+          hasH264: false,
+          hasAac: false,
+          version: null,
+          platform: 'unknown'
+        }
+      }
+      options = buildExportOptions(plans, ffmpeg)
     } catch (error) {
-      set({ error: describe(error), plan: null, planError: describe(error) })
+      set({ error: describe(error), plan: null, options: [], planError: describe(error) })
       return
     }
-    set({ plan: plans[0], planError: null })
+
+    if (options.length === 0) {
+      const message = 'No export format is available.'
+      set({ error: message, plan: null, options: [], planError: message })
+      return
+    }
+
+    const preferred = options[0]
+    set({ plan: preferred, options, ffmpeg, planError: null })
 
     const base = safeFileName(
       [state.title || stripExtension(state.track.name), state.artist].filter(Boolean).join(' - ')
     )
+    const containers = [...new Set(options.map((option) => option.container))]
     const destination = await window.sifr.chooseExportPath(
-      `${base || 'sifr visualiser'}.${plans[0].container}`
+      `${base || 'sifr visualiser'}.${preferred.container}`,
+      containers
     )
     if (!destination) return
 
+    const extension = destination.toLowerCase().endsWith('.mp4') ? 'mp4' : 'webm'
+    const selected = options.find((option) => option.container === extension) ?? preferred
+    set({ plan: selected })
+
     let cancelled = false
+    let transcodeJob: string | null = null
     cancelRequest = () => {
       cancelled = true
+      if (transcodeJob) void window.sifr.cancelTranscode(transcodeJob)
     }
 
     set({
@@ -270,12 +322,126 @@ export const useSifr = create<State>()((set, get) => ({
       scene.setAnalysis(state.analysis)
       scene.setArtwork(state.artwork)
 
-      let attempt = 0
-      let destinationPath = destination
+      const renderProgress = (progress: {
+        ratio: number
+        etaSeconds: number
+        framesPerSecond: number
+      }): void => {
+        set({
+          exporting: {
+            active: true,
+            phase: 'rendering',
+            ratio: progress.ratio,
+            etaSeconds: progress.etaSeconds,
+            framesPerSecond: progress.framesPerSecond
+          }
+        })
+      }
 
-      while (attempt < plans.length) {
-        const plan = plans[attempt]
+      if (selected.viaFfmpeg) {
+        const temp = await window.sifr.createTempExportPath('webm')
+        await exportVideo({
+          scene,
+          track: state.track,
+          palette: state.artwork.palette,
+          style: state.style,
+          logo: state.logo,
+          title: state.title,
+          artist: state.artist,
+          settings,
+          plan: selected.renderPlan,
+          destination: temp,
+          shouldCancel: () => cancelled,
+          onProgress: renderProgress
+        })
+
+        if (cancelled) {
+          set({ exporting: idleExport })
+          return
+        }
+
+        const jobId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+        transcodeJob = jobId
+        const startedAt = performance.now()
+        const subscriptionId = window.sifr.onTranscodeProgress((progress) => {
+          if (progress.jobId !== jobId) return
+          const elapsed = (performance.now() - startedAt) / 1000
+          const etaSeconds =
+            progress.ratio > 0.001
+              ? Math.max(0, (elapsed / progress.ratio) * (1 - progress.ratio))
+              : 0
+          set({
+            exporting: {
+              active: true,
+              phase: 'converting',
+              ratio: progress.ratio,
+              etaSeconds,
+              framesPerSecond: 0
+            }
+          })
+        })
+
+        set({ exporting: { ...idleExport, active: true, phase: 'converting' } })
         try {
+          const converted = await window.sifr.transcodeToMp4(
+            temp,
+            destination,
+            state.track.duration,
+            jobId
+          )
+          if (cancelled) {
+            set({ exporting: idleExport })
+            return
+          }
+          set({
+            exporting: idleExport,
+            result: {
+              path: converted.path,
+              size: converted.size,
+              label: `${width}×${height} · ${selected.label} · ${formatBytes(converted.size)}`
+            }
+          })
+          return
+        } finally {
+          window.sifr.offTranscodeProgress(subscriptionId)
+          transcodeJob = null
+        }
+      }
+
+      let option = selected
+      let destinationPath = destination
+      try {
+        const result = await exportVideo({
+          scene,
+          track: state.track,
+          palette: state.artwork.palette,
+          style: state.style,
+          logo: state.logo,
+          title: state.title,
+          artist: state.artist,
+          settings,
+          plan: option.renderPlan,
+          destination: destinationPath,
+          shouldCancel: () => cancelled,
+          onProgress: renderProgress
+        })
+        set({
+          exporting: idleExport,
+          result: {
+            path: result.path,
+            size: result.size,
+            label: `${width}×${height} · ${option.label} · ${formatBytes(result.size)}`
+          }
+        })
+        return
+      } catch (error) {
+        const webm = options.find(
+          (candidate) => candidate.container === 'webm' && !candidate.viaFfmpeg
+        )
+        if (error instanceof EncodeSetupError && option.container === 'mp4' && webm) {
+          option = webm
+          destinationPath = swapExtension(destination, 'webm')
+          set({ plan: webm, exporting: { ...idleExport, active: true, phase: 'preparing' } })
           const result = await exportVideo({
             scene,
             track: state.track,
@@ -285,51 +451,32 @@ export const useSifr = create<State>()((set, get) => ({
             title: state.title,
             artist: state.artist,
             settings,
-            plan,
+            plan: webm.renderPlan,
             destination: destinationPath,
             shouldCancel: () => cancelled,
-            onProgress: (progress) => {
-              set({
-                exporting: {
-                  active: true,
-                  phase: 'rendering',
-                  ratio: progress.ratio,
-                  etaSeconds: progress.etaSeconds,
-                  framesPerSecond: progress.framesPerSecond
-                }
-              })
-            }
+            onProgress: renderProgress
           })
-
-          const suffix = attempt > 0 ? ' · fallback container' : ''
           set({
             exporting: idleExport,
             result: {
               path: result.path,
               size: result.size,
-              label: `${width}×${height} · ${plan.label} · ${formatBytes(result.size)}${suffix}`
+              label: `${width}×${height} · ${option.label} · ${formatBytes(result.size)} · fallback container`
             }
           })
           return
-        } catch (error) {
-          if (error instanceof ExportCancelled) {
-            set({ exporting: idleExport })
-            return
-          }
-          if (error instanceof EncodeSetupError && attempt + 1 < plans.length) {
-            attempt += 1
-            destinationPath = swapExtension(destination, plans[attempt].container)
-            set({ exporting: { ...idleExport, active: true, phase: 'preparing' } })
-            continue
-          }
-          set({ exporting: idleExport, error: `Export failed. ${describe(error)}` })
-          return
         }
+        throw error
       }
     } catch (error) {
+      if (cancelled || error instanceof ExportCancelled) {
+        set({ exporting: idleExport })
+        return
+      }
       set({ exporting: idleExport, error: `Export failed. ${describe(error)}` })
     } finally {
       cancelRequest = null
+      transcodeJob = null
       scene.dispose()
     }
   },
