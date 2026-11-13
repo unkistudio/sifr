@@ -284,7 +284,7 @@ export function StyleRail(): React.JSX.Element {
             label="Size"
             value={style.logoScale}
             min={0.04}
-            max={0.18}
+            max={0.25}
             step={0.005}
             format={percent}
             hint="How large the logo is relative to the frame."

@@ -323,7 +323,7 @@ export function drawLogo(context: Context2D, input: LogoInput): void {
   const unit = Math.min(width, height) / 1080
   const pad = unit * 78
   const maxHeight = Math.min(width, height) * input.scale
-  const maxWidth = width * 0.22
+  const maxWidth = width * 0.25
   const factor = Math.min(maxHeight / input.logo.height, maxWidth / input.logo.width)
   const logoWidth = Math.max(1, input.logo.width * factor)
   const logoHeight = Math.max(1, input.logo.height * factor)
