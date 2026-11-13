@@ -32,6 +32,10 @@ const api: SifrApi = {
   offTranscodeProgress: (id) => {
     progressListeners.delete(id)
   },
+  copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
+  saveThumbnail: (bytes, defaultName) =>
+    ipcRenderer.invoke('thumbnail:save', bytes, defaultName),
+  copyImage: (bytes) => ipcRenderer.invoke('thumbnail:copy', bytes),
   reveal: (path) => ipcRenderer.invoke('shell:reveal', path),
   info: () => ipcRenderer.invoke('app:info')
 }

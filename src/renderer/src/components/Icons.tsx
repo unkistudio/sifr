@@ -60,6 +60,28 @@ export function ExportIcon(): React.JSX.Element {
   )
 }
 
+export function CopyIcon(): React.JSX.Element {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect
+        x="5.2"
+        y="5.2"
+        width="8"
+        height="8"
+        rx="1.4"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
+      <path
+        d="M10.8 5.2V4A1.4 1.4 0 0 0 9.4 2.6H4A1.4 1.4 0 0 0 2.6 4v5.4A1.4 1.4 0 0 0 4 10.8h1.2"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 export function SpinnerIcon(): React.JSX.Element {
   return (
     <svg

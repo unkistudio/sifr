@@ -1,4 +1,15 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  ClipboardItem,
+  Menu,
+  clipboard,
+  dialog,
+  ipcMain,
+  nativeImage,
+  session,
+  shell
+} from 'electron'
 import { promises as fs } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
@@ -7,6 +18,7 @@ import {
   AUDIO_EXTENSIONS,
   IMAGE_EXTENSIONS,
   LOGO_EXTENSIONS,
+  type ExportSinkInfo,
   type FfmpegInfo,
   type PickedFile,
   type TranscodeProgress
@@ -105,6 +117,14 @@ async function statFile(path: string): Promise<PickedFile> {
 function defaultExportDirectory(): string {
   try {
     return app.getPath('videos')
+  } catch {
+    return app.getPath('home')
+  }
+}
+
+function defaultPictureDirectory(): string {
+  try {
+    return app.getPath('pictures')
   } catch {
     return app.getPath('home')
   }
@@ -444,6 +464,46 @@ function registerIpc(): void {
       })
     }
   )
+
+  ipcMain.handle('clipboard:write', (_event, text: string) =>
+    clipboard.writeText(String(text))
+  )
+
+  ipcMain.handle(
+    'thumbnail:save',
+    async (_event, bytes: Uint8Array, defaultName: string): Promise<ExportSinkInfo | null> => {
+      const result = await dialog.showSaveDialog({
+        title: 'Save YouTube thumbnail',
+        defaultPath: join(defaultPictureDirectory(), defaultName),
+        filters: [{ name: 'JPEG image', extensions: ['jpg', 'jpeg'] }]
+      })
+      if (result.canceled || !result.filePath) return null
+
+      let filePath = result.filePath
+      const extension = extname(filePath).toLowerCase()
+      if (extension !== '.jpg' && extension !== '.jpeg') {
+        filePath = extension
+          ? `${filePath.slice(0, -extension.length)}.jpg`
+          : `${filePath}.jpg`
+      }
+
+      const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      await fs.writeFile(filePath, buffer)
+      const info = await fs.stat(filePath)
+      return { path: filePath, size: info.size }
+    }
+  )
+
+  ipcMain.handle('thumbnail:copy', async (_event, bytes: Uint8Array): Promise<void> => {
+    const image = nativeImage.createFromBuffer(
+      Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    )
+    const png = new Uint8Array(image.toPNG())
+    const item = new ClipboardItem({
+      'image/png': new Blob([png], { type: 'image/png' })
+    })
+    await clipboard.write([item])
+  })
 
   ipcMain.handle('shell:reveal', async (_event, path: string): Promise<void> => {
     shell.showItemInFolder(path)

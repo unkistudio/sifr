@@ -51,6 +51,9 @@ export type SifrApi = {
   cancelTranscode(jobId: string): Promise<void>
   onTranscodeProgress(callback: (progress: TranscodeProgress) => void): number
   offTranscodeProgress(id: number): void
+  copyText(text: string): Promise<void>
+  saveThumbnail(bytes: Uint8Array, defaultName: string): Promise<ExportSinkInfo | null>
+  copyImage(bytes: Uint8Array): Promise<void>
   reveal(path: string): Promise<void>
   info(): Promise<RuntimeInfo>
 }

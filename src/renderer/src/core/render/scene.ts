@@ -68,7 +68,7 @@ export const DEFAULT_STYLE: StyleState = {
   textPosition: 'bottom',
   textScale: 1,
   logoPosition: 'top-left',
-  logoScale: 0.2,
+  logoScale: 0.25,
   showTitle: true,
   showArtist: true,
   showWaveform: false,

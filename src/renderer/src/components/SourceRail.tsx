@@ -2,6 +2,7 @@ import { DropZone } from './DropZone'
 import { ImageIcon, MusicIcon } from './Icons'
 import { Segmented } from './Segmented'
 import { TrackList } from './TrackList'
+import { YouTubeTools } from './YouTubeTools'
 import { useSifr } from '../store'
 import { formatClock } from '../lib/format'
 import { readPickedFile } from '../lib/files'
@@ -209,6 +210,8 @@ export function SourceRail(): React.JSX.Element {
           <p className="hint">Add a track to edit its title and artist.</p>
         )}
       </section>
+
+      <YouTubeTools />
     </aside>
   )
 }

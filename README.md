@@ -20,7 +20,7 @@ server.
 5. Build a compilation by adding, reordering and removing tracks, with a gap between
    tracks and a per-track title/artist that fades in and out automatically.
 6. Preview it live, then export the whole compilation to MP4 (or WebM) at 1080p, 30 or
-   60 fps.
+   60 fps. Copy a chapter-ready YouTube description and generate a 1280×720 thumbnail.
 
 ## Requirements
 
@@ -86,6 +86,28 @@ Compilations are limited to **60 minutes in total**, including gaps. A warning a
 above **45 minutes** because every track is decoded and kept in memory for instant
 seeking and export. Tracks that would cross the hard limit are rejected. Single mode
 keeps the normal per-file size limit.
+
+## YouTube
+
+The YouTube section in the left rail has two tools.
+
+**Copy YouTube description** copies a chapter-ready tracklist:
+
+```
+0:00 Artist - Title
+4:08 Artist - Title
+7:30 Artist - Title
+```
+
+Timestamps come first so YouTube can turn them into clickable chapters. The optional
+**Include name** checkbox adds the compilation name as a header. A hint appears when the
+compilation will not meet YouTube's 3-chapter / 10-second chapter rules.
+
+**Generate thumbnail** builds a 1280×720 JPEG from the current artwork, logo and
+title — the track title in Single mode, the compilation name in Compilation mode. It uses
+a blurred, dimmed artwork background with the logo top-left and the title bottom-left.
+The preview can be saved or copied to the clipboard, and its background blur, logo size
+and title size can be adjusted before saving.
 
 ## Output
 
