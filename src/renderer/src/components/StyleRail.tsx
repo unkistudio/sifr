@@ -56,6 +56,13 @@ export function StyleRail(): React.JSX.Element {
           format={(value) => `${value.toFixed(1)}×`}
           onChange={(reactivity) => patch({ reactivity })}
         />
+        <div className="toggle-list">
+          <Toggle
+            label="Smooth ring"
+            checked={style.smoothRing}
+            onChange={(smoothRing) => patch({ smoothRing })}
+          />
+        </div>
       </section>
 
       <section>

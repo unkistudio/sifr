@@ -329,7 +329,8 @@ select {
 
 /* ---------- controls ---------- */
 
-.control + .control {
+.control + .control,
+.segmented + .control {
   margin-top: 18px;
 }
 

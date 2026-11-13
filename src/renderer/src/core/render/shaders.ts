@@ -217,6 +217,74 @@ void main() {
 }
 `
 
+export const SMOOTH_RING_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2 uResolution;
+uniform vec2 uCenter;
+uniform float uRadius;
+uniform float uMaxLength;
+uniform float uBass;
+uniform float uCount;
+uniform float uIntensity;
+uniform vec3 uColorLow;
+uniform vec3 uColorHigh;
+uniform float uBands[128];
+
+const float PI = 3.14159265359;
+
+void main() {
+  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uResolution - uCenter;
+  float radius = length(p);
+  float inner = uRadius * (1.0 + 0.14 * uBass);
+  float aa = max(fwidth(radius) * 1.25, 0.75);
+
+  if (radius < inner - aa || radius > inner + uMaxLength * 1.3 + aa) discard;
+
+  // Mirrored halves: bass at the bottom, highs at the top, same as the bars.
+  float angle = atan(p.y, p.x);
+  float t;
+  if (p.x >= 0.0) {
+    t = (PI * 0.5 - angle) / PI;
+  } else {
+    t = angle > 0.0 ? (angle - PI * 0.5) / PI : (angle + PI * 1.5) / PI;
+  }
+  t = clamp(t, 0.0, 1.0);
+
+  float position = t * max(uCount - 1.0, 1.0);
+  float low = floor(position);
+  float high = min(low + 1.0, uCount - 1.0);
+  float blend = position - low;
+  blend = blend * blend * (3.0 - 2.0 * blend);
+  float band = mix(uBands[int(low)], uBands[int(high)], blend);
+
+  // Fade out at rest instead of leaving a hard circle.
+  float presence = smoothstep(0.005, 0.035, band);
+  float barEnd = inner + band * uMaxLength;
+  float innerEdge = smoothstep(inner - aa, inner + aa, radius);
+  float outerEdge = 1.0 - smoothstep(barEnd - aa, barEnd + aa, radius);
+  float fill = innerEdge * outerEdge * presence;
+
+  float rim = 1.0 - smoothstep(0.0, aa * 2.2, abs(radius - barEnd));
+  rim *= presence * innerEdge;
+
+  float along = clamp((radius - inner) / max(uMaxLength, 1.0), 0.0, 1.0);
+  float body = fill * mix(0.55, 0.9, smoothstep(0.0, 0.22, along));
+  float alpha = max(body, rim);
+  if (alpha < 0.004) discard;
+
+  vec3 color = mix(vec3(1.15), uColorLow * 1.35, smoothstep(0.0, 0.4, along));
+  color = mix(color, uColorHigh * 1.4, smoothstep(0.4, 1.0, along));
+  color *= uIntensity;
+  color = mix(color, vec3(1.9), rim * 0.7);
+
+  fragColor = vec4(color * alpha, alpha);
+}
+`
+
 export const PARTICLE_VERTEX = /* glsl */ `#version 300 es
 in vec2 aQuad;
 in vec3 aSeed;

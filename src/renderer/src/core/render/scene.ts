@@ -10,7 +10,8 @@ import {
   PARTICLE_VERTEX,
   RING_FRAGMENT,
   RING_VERTEX,
-  SCREEN_VERTEX
+  SCREEN_VERTEX,
+  SMOOTH_RING_FRAGMENT
 } from './shaders'
 import { buildWaveform, drawOverlay, rgbCss, type WaveformArt } from './overlay'
 import { canRenderHdr, createTarget, releaseTarget, type RenderTarget } from './framebuffer'
@@ -26,6 +27,7 @@ import {
 
 export type StyleState = {
   density: number
+  smoothRing: boolean
   glow: number
   bloom: number
   blur: number
@@ -50,6 +52,7 @@ export type StyleState = {
 
 export const DEFAULT_STYLE: StyleState = {
   density: 64,
+  smoothRing: false,
   glow: 0.85,
   bloom: 0.9,
   blur: 0.45,
@@ -191,6 +194,7 @@ export class VisualScene {
     background: ProgramInfo
     disc: ProgramInfo
     ring: ProgramInfo
+    smoothRing: ProgramInfo
     particle: ProgramInfo
     bright: ProgramInfo
     blur: ProgramInfo
@@ -201,6 +205,7 @@ export class VisualScene {
     background: WebGLVertexArrayObject
     disc: WebGLVertexArrayObject
     ring: WebGLVertexArrayObject
+    smoothRing: WebGLVertexArrayObject
     particle: WebGLVertexArrayObject
     bright: WebGLVertexArrayObject
     blur: WebGLVertexArrayObject
@@ -228,6 +233,7 @@ export class VisualScene {
   private sampler: RowSampler = createRowSampler(64)
   private bandScratch = new Float32Array(64)
   private peakScratch = new Float32Array(64)
+  private smoothBands = new Float32Array(MAX_SIDE)
 
   private waveform: WaveformArt | null = null
   private waveformAnalysis: Analysis | null = null
@@ -272,6 +278,7 @@ export class VisualScene {
       background: buildProgram(gl, SCREEN_VERTEX, BACKGROUND_FRAGMENT),
       disc: buildProgram(gl, DISC_VERTEX, DISC_FRAGMENT),
       ring: buildProgram(gl, RING_VERTEX, RING_FRAGMENT),
+      smoothRing: buildProgram(gl, SCREEN_VERTEX, SMOOTH_RING_FRAGMENT),
       particle: buildProgram(gl, PARTICLE_VERTEX, PARTICLE_FRAGMENT),
       bright: buildProgram(gl, SCREEN_VERTEX, BRIGHT_FRAGMENT),
       blur: buildProgram(gl, SCREEN_VERTEX, BLUR_FRAGMENT),
@@ -337,6 +344,7 @@ export class VisualScene {
       composite: screenVao(this.programs.composite),
       disc: unitVao(this.programs.disc),
       ring: unitVao(this.programs.ring),
+      smoothRing: screenVao(this.programs.smoothRing),
       particle: unitVao(this.programs.particle)
     }
 
@@ -516,23 +524,36 @@ export class VisualScene {
     const pulse = this.analysis ? readScalar(this.analysis, this.analysis.pulse, input.time) : 0
     const reactivity = Math.max(0, style.reactivity)
 
-    const ticks = this.tickData
-    let cursor = 0
-    for (let index = 0; index < count; index++) {
-      const position = count === 1 ? 0 : index / (count - 1)
-      const rightAngle = Math.PI / 2 - position * Math.PI
-      const leftAngle = Math.PI / 2 + position * Math.PI
-      const smooth = Math.min(1.15, bands[index] * reactivity)
-      const spiked = Math.pow(Math.max(0, smooth), 0.68)
-      const slope = index > 0 ? Math.max(0, bands[index] - bands[index - 1]) * 0.35 : 0
-      const length = Math.min(1.2, spiked + slope)
-      const peak = Math.min(1.25, peaks[index] * reactivity)
-      ticks[cursor++] = rightAngle
-      ticks[cursor++] = length
-      ticks[cursor++] = peak
-      ticks[cursor++] = leftAngle
-      ticks[cursor++] = length
-      ticks[cursor++] = peak
+    if (style.smoothRing) {
+      const smoothBands = this.smoothBands
+      for (let index = 0; index < count; index++) {
+        const previous = bands[Math.max(0, index - 1)]
+        const next = bands[Math.min(count - 1, index + 1)]
+        const blended = (previous + bands[index] * 2 + next) * 0.25
+        smoothBands[index] = Math.pow(
+          Math.min(1.2, Math.max(0, blended * reactivity)),
+          0.68
+        )
+      }
+    } else {
+      const ticks = this.tickData
+      let cursor = 0
+      for (let index = 0; index < count; index++) {
+        const position = count === 1 ? 0 : index / (count - 1)
+        const rightAngle = Math.PI / 2 - position * Math.PI
+        const leftAngle = Math.PI / 2 + position * Math.PI
+        const smooth = Math.min(1.15, bands[index] * reactivity)
+        const spiked = Math.pow(Math.max(0, smooth), 0.68)
+        const slope = index > 0 ? Math.max(0, bands[index] - bands[index - 1]) * 0.35 : 0
+        const length = Math.min(1.2, spiked + slope)
+        const peak = Math.min(1.25, peaks[index] * reactivity)
+        ticks[cursor++] = rightAngle
+        ticks[cursor++] = length
+        ticks[cursor++] = peak
+        ticks[cursor++] = leftAngle
+        ticks[cursor++] = length
+        ticks[cursor++] = peak
+      }
     }
 
     const cover: [number, number] =
@@ -604,28 +625,47 @@ export class VisualScene {
       gl.bindVertexArray(null)
     }
 
-    const ring = this.programs.ring
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    gl.useProgram(ring.program)
-    gl.bindVertexArray(this.vaos.ring)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.tickBuffer)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ticks.subarray(0, count * 6))
-    gl.uniform2f(this.uniform(ring, 'uResolution'), width, height)
-    gl.uniform2f(this.uniform(ring, 'uCenter'), centreX, centreY)
-    gl.uniform1f(this.uniform(ring, 'uRadius'), ringRadius)
-    gl.uniform1f(this.uniform(ring, 'uMaxLength'), maxLength)
-    gl.uniform1f(
-      this.uniform(ring, 'uBarWidth'),
-      Math.min(unit * 0.0092, ((2 * Math.PI * ringRadius) / Math.max(count * 2, 1)) * 0.6)
-    )
-    gl.uniform1f(this.uniform(ring, 'uBass'), bass)
-    gl.uniform1f(this.uniform(ring, 'uPeakWidth'), unit * 0.0038)
-    gl.uniform1f(this.uniform(ring, 'uIntensity'), style.glow * (0.85 + pulse * 0.3))
-    gl.uniform3f(this.uniform(ring, 'uColorLow'), accent[0], accent[1], accent[2])
-    gl.uniform3f(this.uniform(ring, 'uColorHigh'), accentAlt[0], accentAlt[1], accentAlt[2])
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count * 2)
-    gl.bindVertexArray(null)
+
+    if (style.smoothRing) {
+      const ring = this.programs.smoothRing
+      gl.useProgram(ring.program)
+      gl.bindVertexArray(this.vaos.smoothRing)
+      gl.uniform2f(this.uniform(ring, 'uResolution'), width, height)
+      gl.uniform2f(this.uniform(ring, 'uCenter'), centreX, centreY)
+      gl.uniform1f(this.uniform(ring, 'uRadius'), ringRadius)
+      gl.uniform1f(this.uniform(ring, 'uMaxLength'), maxLength)
+      gl.uniform1f(this.uniform(ring, 'uBass'), bass)
+      gl.uniform1f(this.uniform(ring, 'uCount'), count)
+      gl.uniform1f(this.uniform(ring, 'uIntensity'), style.glow * (0.85 + pulse * 0.3))
+      gl.uniform3f(this.uniform(ring, 'uColorLow'), accent[0], accent[1], accent[2])
+      gl.uniform3f(this.uniform(ring, 'uColorHigh'), accentAlt[0], accentAlt[1], accentAlt[2])
+      gl.uniform1fv(this.uniform(ring, 'uBands'), this.smoothBands)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      gl.bindVertexArray(null)
+    } else {
+      const ring = this.programs.ring
+      gl.useProgram(ring.program)
+      gl.bindVertexArray(this.vaos.ring)
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.tickBuffer)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.tickData.subarray(0, count * 6))
+      gl.uniform2f(this.uniform(ring, 'uResolution'), width, height)
+      gl.uniform2f(this.uniform(ring, 'uCenter'), centreX, centreY)
+      gl.uniform1f(this.uniform(ring, 'uRadius'), ringRadius)
+      gl.uniform1f(this.uniform(ring, 'uMaxLength'), maxLength)
+      gl.uniform1f(
+        this.uniform(ring, 'uBarWidth'),
+        Math.min(unit * 0.0092, ((2 * Math.PI * ringRadius) / Math.max(count * 2, 1)) * 0.6)
+      )
+      gl.uniform1f(this.uniform(ring, 'uBass'), bass)
+      gl.uniform1f(this.uniform(ring, 'uPeakWidth'), unit * 0.0038)
+      gl.uniform1f(this.uniform(ring, 'uIntensity'), style.glow * (0.85 + pulse * 0.3))
+      gl.uniform3f(this.uniform(ring, 'uColorLow'), accent[0], accent[1], accent[2])
+      gl.uniform3f(this.uniform(ring, 'uColorHigh'), accentAlt[0], accentAlt[1], accentAlt[2])
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count * 2)
+      gl.bindVertexArray(null)
+    }
 
     if (style.particles > 0.01) {
       const particle = this.programs.particle
