@@ -330,7 +330,8 @@ select {
 /* ---------- controls ---------- */
 
 .control + .control,
-.segmented + .control {
+.segmented + .control,
+.segmented-row + .control {
   margin-top: 18px;
 }
 
@@ -342,6 +343,9 @@ select {
 }
 
 .control-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12.5px;
   color: var(--text);
 }
@@ -441,7 +445,75 @@ select {
   transform: translateX(16px);
 }
 
+/* ---------- info tips ---------- */
+
+.info-tip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.info-tip-button {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted-2);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.info-tip-button:hover,
+.info-tip-button:focus-visible {
+  color: var(--text);
+  border-color: #3a3a44;
+  background: var(--panel-3);
+  outline: none;
+}
+
+.info-tip-panel {
+  position: fixed;
+  z-index: 1000;
+  width: 230px;
+  max-width: calc(100vw - 24px);
+  padding: 9px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--panel-3);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.55);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: left;
+  visibility: hidden;
+  pointer-events: none;
+  animation: tip-in 0.12s ease;
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
 /* ---------- segmented ---------- */
+
+.segmented-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 
 .segmented {
   display: inline-flex;

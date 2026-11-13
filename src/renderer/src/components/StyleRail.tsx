@@ -1,6 +1,7 @@
 import { Slider } from './Slider'
 import { Segmented } from './Segmented'
 import { Toggle } from './Toggle'
+import { InfoTip } from './InfoTip'
 import { useSifr } from '../store'
 
 const percent = (value: number): string => `${Math.round(value * 100)}%`
@@ -27,6 +28,7 @@ export function StyleRail(): React.JSX.Element {
           max={128}
           step={2}
           format={(value) => `${Math.round(value)}`}
+          hint="Number of frequency bands around the ring. More bands mean finer detail."
           onChange={(density) => patch({ density })}
         />
         <Slider
@@ -36,6 +38,7 @@ export function StyleRail(): React.JSX.Element {
           max={2}
           step={0.02}
           format={percent}
+          hint="Brightness of the ring and its coloured edge."
           onChange={(glow) => patch({ glow })}
         />
         <Slider
@@ -45,6 +48,7 @@ export function StyleRail(): React.JSX.Element {
           max={2}
           step={0.02}
           format={percent}
+          hint="Soft light bleeding from the brightest parts of the image."
           onChange={(bloom) => patch({ bloom })}
         />
         <Slider
@@ -54,12 +58,14 @@ export function StyleRail(): React.JSX.Element {
           max={2}
           step={0.02}
           format={(value) => `${value.toFixed(1)}×`}
+          hint="How strongly the ring responds to the music."
           onChange={(reactivity) => patch({ reactivity })}
         />
         <div className="toggle-list">
           <Toggle
             label="Smooth ring"
             checked={style.smoothRing}
+            hint="Join the bands into one continuous, gap-free waveform."
             onChange={(smoothRing) => patch({ smoothRing })}
           />
         </div>
@@ -74,6 +80,7 @@ export function StyleRail(): React.JSX.Element {
           max={1}
           step={0.02}
           format={percent}
+          hint="Amount of drifting particles around the ring."
           onChange={(particles) => patch({ particles })}
         />
         <Slider
@@ -83,6 +90,7 @@ export function StyleRail(): React.JSX.Element {
           max={1}
           step={0.02}
           format={percent}
+          hint="Colour fringing near the edges of the frame."
           onChange={(aberration) => patch({ aberration })}
         />
         <Slider
@@ -92,6 +100,7 @@ export function StyleRail(): React.JSX.Element {
           max={24}
           step={0.5}
           format={(value) => `${value.toFixed(0)}°/s`}
+          hint="How fast the artwork disc rotates."
           onChange={(discSpin) => patch({ discSpin })}
         />
         <Slider
@@ -101,6 +110,7 @@ export function StyleRail(): React.JSX.Element {
           max={1.35}
           step={0.01}
           format={(value) => `${value.toFixed(2)}×`}
+          hint="How far the background image is zoomed in."
           onChange={(zoom) => patch({ zoom })}
         />
       </section>
@@ -114,6 +124,7 @@ export function StyleRail(): React.JSX.Element {
           max={1}
           step={0.01}
           format={percent}
+          hint="Softness of the background image."
           onChange={(blur) => patch({ blur })}
         />
         <Slider
@@ -123,6 +134,7 @@ export function StyleRail(): React.JSX.Element {
           max={0.85}
           step={0.01}
           format={percent}
+          hint="Darkens the background behind the ring and text."
           onChange={(dim) => patch({ dim })}
         />
         <Slider
@@ -132,6 +144,7 @@ export function StyleRail(): React.JSX.Element {
           max={0.16}
           step={0.005}
           format={(value) => `${Math.round(value * 625)}%`}
+          hint="Film grain across the final image."
           onChange={(grain) => patch({ grain })}
         />
         <Slider
@@ -141,26 +154,35 @@ export function StyleRail(): React.JSX.Element {
           max={0.9}
           step={0.02}
           format={percent}
+          hint="Darkens the edges of the frame."
           onChange={(vignette) => patch({ vignette })}
         />
       </section>
 
       <section>
         <div className="section-title">Colour</div>
-        <Segmented
-          options={[
-            { value: 'auto', label: 'From artwork' },
-            { value: 'custom', label: 'Custom' }
-          ]}
-          value={style.paletteMode}
-          onChange={(paletteMode) => patch({ paletteMode: paletteMode as 'auto' | 'custom' })}
-        />
+        <div className="segmented-row">
+          <Segmented
+            options={[
+              { value: 'auto', label: 'From artwork' },
+              { value: 'custom', label: 'Custom' }
+            ]}
+            value={style.paletteMode}
+            ariaLabel="Colour source"
+            onChange={(paletteMode) => patch({ paletteMode: paletteMode as 'auto' | 'custom' })}
+          />
+          <InfoTip
+            label="Colour source"
+            text="Use colours sampled from the artwork, or choose your own pair."
+          />
+        </div>
         {style.paletteMode === 'custom' && (
           <div className="swatches">
             <input
               type="color"
               className="color-input"
               value={style.accent}
+              title="Primary accent colour"
               onChange={(event) => patch({ accent: event.target.value })}
               aria-label="Primary colour"
             />
@@ -168,6 +190,7 @@ export function StyleRail(): React.JSX.Element {
               type="color"
               className="color-input"
               value={style.accentAlt}
+              title="Secondary accent colour"
               onChange={(event) => patch({ accentAlt: event.target.value })}
               aria-label="Secondary colour"
             />
@@ -177,14 +200,23 @@ export function StyleRail(): React.JSX.Element {
 
       <section>
         <div className="section-title">Overlay</div>
-        <Segmented
-          options={[
-            { value: 'bottom', label: 'Bottom' },
-            { value: 'none', label: 'Off' }
-          ]}
-          value={style.textPosition}
-          onChange={(textPosition) => patch({ textPosition: textPosition as 'bottom' | 'none' })}
-        />
+        <div className="segmented-row">
+          <Segmented
+            options={[
+              { value: 'bottom', label: 'Bottom' },
+              { value: 'none', label: 'Off' }
+            ]}
+            value={style.textPosition}
+            ariaLabel="Text position"
+            onChange={(textPosition) =>
+              patch({ textPosition: textPosition as 'bottom' | 'none' })
+            }
+          />
+          <InfoTip
+            label="Text position"
+            text="Show the title and artist along the bottom, or hide the text block."
+          />
+        </div>
         <Slider
           label="Text size"
           value={style.textScale}
@@ -192,17 +224,20 @@ export function StyleRail(): React.JSX.Element {
           max={1.6}
           step={0.02}
           format={percent}
+          hint="Scale of the title, artist and overlay type."
           onChange={(textScale) => patch({ textScale })}
         />
         <div className="toggle-list">
           <Toggle
             label="Waveform"
             checked={style.showWaveform}
+            hint="Show the track waveform above the timeline."
             onChange={(showWaveform) => patch({ showWaveform })}
           />
           <Toggle
             label="Timeline"
             checked={style.showTimeline}
+            hint="Show the glowing song progress line."
             onChange={(showTimeline) => patch({ showTimeline })}
           />
         </div>
