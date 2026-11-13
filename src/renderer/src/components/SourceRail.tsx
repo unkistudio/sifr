@@ -86,7 +86,7 @@ export function SourceRail(): React.JSX.Element {
           <Segmented
             options={[
               { value: 'single', label: 'Single' },
-              { value: 'compilation', label: 'Compilation' }
+              { value: 'compilation', label: 'Mix' }
             ]}
             value={mode}
             onChange={(value) => setMode(value as 'single' | 'compilation')}
@@ -164,11 +164,11 @@ export function SourceRail(): React.JSX.Element {
 
         {mode === 'compilation' && (
           <label className="field">
-            <span className="field-label">Compilation name</span>
+            <span className="field-label">Mix name</span>
             <input
               className="field-input"
               value={compilationName}
-              placeholder="Sifr compilation"
+              placeholder="Sifr Mix"
               onChange={(event) => setCompilationName(event.target.value)}
               spellCheck={false}
             />

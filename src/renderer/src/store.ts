@@ -208,7 +208,7 @@ export const useSifr = create<State>()((set, get) => ({
   singleTrack: null,
   tracks: [],
   timeline: null,
-  compilationName: 'Sifr compilation',
+  compilationName: 'Sifr Mix',
   gap: 0.5,
   normalise: false,
   selectedTrackId: null,
@@ -386,7 +386,7 @@ export const useSifr = create<State>()((set, get) => ({
         const projected = total + (tracks.length > 0 ? gap : 0) + track.duration
         if (projected > MAX_COMPILATION_SECONDS) {
           set({
-            error: `Compilations are limited to 60 minutes. “${item.name}” was not added.`
+            error: `Mixes are limited to 60 minutes. “${item.name}” was not added.`
           })
           break
         }
@@ -695,7 +695,7 @@ export const useSifr = create<State>()((set, get) => ({
               .filter(Boolean)
               .join(' - ')
           )
-        : safeFileName(state.compilationName || 'Sifr compilation')
+        : safeFileName(state.compilationName || 'Sifr Mix')
     const containers = [...new Set(options.map((option) => option.container))]
     const destination = await window.sifr.chooseExportPath(
       `${base || 'sifr visualiser'}.${preferred.container}`,

@@ -17,9 +17,9 @@ server.
 4. A now-playing block along the bottom carries the title, artist, track waveform and a
    glowing song timeline — all driven by the playhead — with an optional logo in any
    corner.
-5. Build a compilation by adding, reordering and removing tracks, with a gap between
+5. Build a mix by adding, reordering and removing tracks, with a gap between
    tracks and a per-track title/artist that fades in and out automatically.
-6. Preview it live, then export the whole compilation to MP4 (or WebM) at 1080p, 30 or
+6. Preview it live, then export the whole mix to MP4 (or WebM) at 1080p, 30 or
    60 fps. Copy a chapter-ready YouTube description and generate a 1280×720 thumbnail.
 
 ## Requirements
@@ -67,22 +67,22 @@ The binary must include `libx264` and `aac`. Sifr ships no FFmpeg; if it is miss
 lacks those encoders, MP4 is disabled and Sifr exports WebM. The dock shows an install
 hint when that happens.
 
-## Single tracks and compilations
+## Single tracks and mixes
 
-Use the **Single / Compilation** switch at the top of the Tracks section. Single mode is
-the original one-track workflow; Compilation mode adds the playlist tools. Switching
-keeps both sides, and a single track is carried into the compilation (and vice versa)
+Use the **Single / Mix** switch at the top of the Tracks section. Single mode is
+the original one-track workflow; Mix mode adds the playlist tools. Switching
+keeps both sides, and a single track is carried into the mix (and vice versa)
 when the other side is empty.
 
-In Compilation mode, add several tracks with the **Add tracks** area, using multi-select
+In Mix mode, add several tracks with the **Add tracks** area, using multi-select
 or drag/drop. Drag rows or use the arrow buttons to reorder, click a row to edit its
 title and artist, and set a gap between tracks. The overlay switches to each track's
 title/artist with a short fade, and the timeline marks the track boundaries. The
-background image, logo and visual style are shared by the whole compilation. Loudness
+background image, logo and visual style are shared by the whole mix. Loudness
 normalisation is available as a toggle (off by default) to even out volume differences
 between tracks.
 
-Compilations are limited to **60 minutes in total**, including gaps. A warning appears
+Mixes are limited to **60 minutes in total**, including gaps. A warning appears
 above **45 minutes** because every track is decoded and kept in memory for instant
 seeking and export. Tracks that would cross the hard limit are rejected. Single mode
 keeps the normal per-file size limit.
@@ -100,11 +100,11 @@ The YouTube section in the left rail has two tools.
 ```
 
 Timestamps come first so YouTube can turn them into clickable chapters. The optional
-**Include name** checkbox adds the compilation name as a header. A hint appears when the
-compilation will not meet YouTube's 3-chapter / 10-second chapter rules.
+**Include name** checkbox adds the mix name as a header. A hint appears when the
+mix will not meet YouTube's 3-chapter / 10-second chapter rules.
 
 **Generate thumbnail** builds a 1280×720 JPEG from the current artwork, logo and
-title — the track title in Single mode, the compilation name in Compilation mode. It uses
+title — the track title in Single mode, the mix name in Mix mode. It uses
 a blurred, dimmed artwork background with the logo top-left and the title bottom-left.
 The preview can be saved or copied to the clipboard, and its background blur, logo size
 and title size can be adjusted before saving.
@@ -118,7 +118,7 @@ and title size can be adjusted before saving.
 | Video | H.264 High profile via WebCodecs, or libx264 via system FFmpeg on Linux (VP9 fallback) |
 | Audio | AAC via WebCodecs or FFmpeg (Opus fallback), streamed from the decoded source |
 | Container | MP4 (native or via system FFmpeg), with WebM as the fallback |
-| Length | One video for the whole compilation, up to 60 minutes |
+| Length | One video for the whole mix, up to 60 minutes |
 
 Bitrate scales with pixel rate, so 1080p30 lands near 9 Mbps and the portrait and square
 outputs keep the same quality per pixel.
@@ -165,7 +165,7 @@ The overlay is painted after post-processing on purpose — bloom and aberration
 the type, so it stays sharp while everything behind it glows.
 
 A 3½ minute track is about 12,600 frames at 60 fps. Frames stream one at a time into the
-encoder, so video memory stays flat regardless of length. For compilations, the decoded
+encoder, so video memory stays flat regardless of length. For mixes, the decoded
 audio for every track stays in memory so seeking is instant; that is why the total length
 is capped.
 

@@ -190,7 +190,7 @@ export function TrackList(): React.JSX.Element {
 
       {warning && (
         <p className="compilation-warning">
-          Long compilation: over 45 minutes. Loading, previewing and exporting will use a lot of
+          Long mix: over 45 minutes. Loading, previewing and exporting will use a lot of
           memory and take a long time.
         </p>
       )}

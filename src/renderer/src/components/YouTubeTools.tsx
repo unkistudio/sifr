@@ -40,8 +40,8 @@ export function YouTubeTools(): React.JSX.Element {
       ? singleTrack
         ? singleTrack.title.trim() || stripExtension(singleTrack.name) || 'Untitled'
         : ''
-      : compilationName.trim() || 'Sifr compilation'
-  const eyebrow = mode === 'single' ? singleTrack?.artist.trim() || 'SINGLE' : 'COMPILATION'
+      : compilationName.trim() || 'Sifr Mix'
+  const eyebrow = mode === 'single' ? singleTrack?.artist.trim() || 'SINGLE' : 'MIX'
   const subtitle =
     mode === 'single'
       ? ''
