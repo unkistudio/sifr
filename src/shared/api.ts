@@ -19,6 +19,7 @@ export type RuntimeInfo = {
 export type SifrApi = {
   openAudio(): Promise<PickedFile | null>
   openImage(): Promise<PickedFile | null>
+  openLogo(): Promise<PickedFile | null>
   readFile(path: string): Promise<Uint8Array>
   chooseExportPath(defaultName: string): Promise<string | null>
   beginExport(path: string): Promise<{ id: string }>
@@ -44,5 +45,9 @@ export const AUDIO_EXTENSIONS = [
 
 export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'bmp'] as const
 
+/** Logos are limited to formats that support transparency. */
+export const LOGO_EXTENSIONS = ['png', 'webp', 'avif'] as const
+
 export const MAX_AUDIO_BYTES = 600 * 1024 * 1024
 export const MAX_IMAGE_BYTES = 80 * 1024 * 1024
+export const MAX_LOGO_BYTES = 20 * 1024 * 1024

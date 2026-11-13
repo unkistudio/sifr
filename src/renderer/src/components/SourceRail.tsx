@@ -11,12 +11,15 @@ async function readPickedFile(path: string): Promise<ArrayBuffer> {
 export function SourceRail(): React.JSX.Element {
   const track = useSifr((state) => state.track)
   const artwork = useSifr((state) => state.artwork)
+  const logo = useSifr((state) => state.logo)
   const title = useSifr((state) => state.title)
   const artist = useSifr((state) => state.artist)
   const setTitle = useSifr((state) => state.setTitle)
   const setArtist = useSifr((state) => state.setArtist)
   const loadAudio = useSifr((state) => state.loadAudio)
   const loadImage = useSifr((state) => state.loadImage)
+  const loadLogo = useSifr((state) => state.loadLogo)
+  const clearLogo = useSifr((state) => state.clearLogo)
 
   const pickAudio = async (): Promise<void> => {
     const picked = await window.sifr.openAudio()
@@ -36,6 +39,16 @@ export function SourceRail(): React.JSX.Element {
 
   const dropImage = async (file: File): Promise<void> => {
     await loadImage(await file.arrayBuffer(), file.name)
+  }
+
+  const pickLogo = async (): Promise<void> => {
+    const picked = await window.sifr.openLogo()
+    if (!picked) return
+    await loadLogo(await readPickedFile(picked.path), picked.name)
+  }
+
+  const dropLogo = async (file: File): Promise<void> => {
+    await loadLogo(await file.arrayBuffer(), file.name)
   }
 
   return (
@@ -81,6 +94,27 @@ export function SourceRail(): React.JSX.Element {
             ))}
           </div>
         )}
+      </section>
+
+      <section>
+        <div className="section-title">
+          <span>Logo</span>
+          {logo && (
+            <button type="button" className="btn-ghost" onClick={clearLogo}>
+              Remove
+            </button>
+          )}
+        </div>
+        <DropZone
+          kind="logo"
+          title={logo ? logo.name : 'Drop a logo'}
+          meta={logo ? `${logo.width} × ${logo.height}` : 'PNG, WebP, AVIF'}
+          filled={Boolean(logo)}
+          thumbnail={logo?.thumb}
+          glyph={<ImageIcon />}
+          onPick={() => void pickLogo()}
+          onFile={(file) => void dropLogo(file)}
+        />
       </section>
 
       <section>

@@ -9,6 +9,7 @@ import {
 } from 'mediabunny'
 import type { Track } from '../audio/decode'
 import type { Palette } from '../artwork/palette'
+import type { Logo } from '../artwork/logo'
 import type { VisualScene, StyleState } from '../render/scene'
 
 export type ExportSettings = {
@@ -45,6 +46,7 @@ export type ExportRequest = {
   track: Track
   palette: Palette
   style: StyleState
+  logo: Logo | null
   title: string
   artist: string
   settings: ExportSettings
@@ -291,7 +293,8 @@ export async function exportVideo(request: ExportRequest): Promise<ExportResult>
         title: request.title,
         artist: request.artist,
         palette: request.palette,
-        style: request.style
+        style: request.style,
+        logo: request.logo
       })
 
       await videoSource.add(time, 1 / settings.fps)

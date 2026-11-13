@@ -3,6 +3,7 @@ import { loadTrack, type Track } from './core/audio/decode'
 import { analyseTrack, type Analysis } from './core/audio/analyse'
 import { Playback } from './core/audio/playback'
 import { loadArtwork, type Artwork } from './core/artwork/image'
+import { loadLogo as readLogo, type Logo } from './core/artwork/logo'
 import { DEFAULT_STYLE, VisualScene, type StyleState } from './core/render/scene'
 import { ensureFonts } from './core/render/overlay'
 import {
@@ -13,7 +14,7 @@ import {
   type EncodePlan
 } from './core/export/encode'
 import { formatBytes, safeFileName, stripExtension } from './lib/format'
-import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES } from '../../shared/api'
+import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES, MAX_LOGO_BYTES } from '../../shared/api'
 
 export type Aspect = '16:9' | '9:16' | '1:1'
 export type ExportConfig = { aspect: Aspect; fps: 30 | 60; quality: 'standard' | 'high' }
@@ -35,6 +36,7 @@ type State = {
   track: Track | null
   analysis: Analysis | null
   artwork: Artwork | null
+  logo: Logo | null
   title: string
   artist: string
   style: StyleState
@@ -53,6 +55,8 @@ type State = {
   refreshPlan(): Promise<void>
   loadAudio(bytes: ArrayBuffer, name: string): Promise<void>
   loadImage(bytes: ArrayBuffer, name: string): Promise<void>
+  loadLogo(bytes: ArrayBuffer, name: string): Promise<void>
+  clearLogo(): void
   runExport(): Promise<void>
   cancelExport(): void
   dismissError(): void
@@ -109,6 +113,7 @@ export const useSifr = create<State>()((set, get) => ({
   track: null,
   analysis: null,
   artwork: null,
+  logo: null,
   title: '',
   artist: '',
   style: DEFAULT_STYLE,
@@ -202,6 +207,21 @@ export const useSifr = create<State>()((set, get) => ({
     }
   },
 
+  loadLogo: async (bytes, name) => {
+    if (bytes.byteLength > MAX_LOGO_BYTES) {
+      set({ error: 'That logo is larger than 20 MB. Try a smaller file.' })
+      return
+    }
+    try {
+      const logo = await readLogo(bytes, name)
+      set({ logo, error: null })
+    } catch (error) {
+      set({ error: `Could not read that logo. ${describe(error)}` })
+    }
+  },
+
+  clearLogo: () => set({ logo: null }),
+
   runExport: async () => {
     const state = get()
     if (state.exporting.active) return
@@ -261,6 +281,7 @@ export const useSifr = create<State>()((set, get) => ({
             track: state.track,
             palette: state.artwork.palette,
             style: state.style,
+            logo: state.logo,
             title: state.title,
             artist: state.artist,
             settings,

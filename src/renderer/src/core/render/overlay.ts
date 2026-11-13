@@ -1,4 +1,5 @@
 import type { Rgb } from '../artwork/palette'
+import type { Logo, LogoPosition } from '../artwork/logo'
 import { formatClock } from '../../lib/format'
 
 const FAMILY = `'Inter Variable', 'Segoe UI', system-ui, -apple-system, sans-serif`
@@ -27,6 +28,17 @@ export type OverlayInput = {
   waveform: WaveformArt | null
   showWaveform: boolean
   showTimeline: boolean
+}
+
+export type LogoInput = {
+  width: number
+  height: number
+  logo: Logo
+  position: LogoPosition
+  scale: number
+  opacity: number
+  /** Bottom positions sit above the text block while it is visible. */
+  textOverlay: boolean
 }
 
 type TrackingContext = Context2D & { letterSpacing?: string }
@@ -282,5 +294,32 @@ export function drawOverlay(context: Context2D, input: OverlayInput): void {
     context.fillText(formatClock(input.duration), width - pad, timesBaseline + rise)
   }
 
+  context.restore()
+}
+
+/** Draws the uploaded logo in one corner, on top of the text overlay. */
+export function drawLogo(context: Context2D, input: LogoInput): void {
+  if (input.opacity <= 0.001) return
+
+  const { width, height } = input
+  const unit = Math.min(width, height) / 1080
+  const pad = unit * 78
+  const maxHeight = Math.min(width, height) * input.scale
+  const maxWidth = width * 0.22
+  const factor = Math.min(maxHeight / input.logo.height, maxWidth / input.logo.width)
+  const logoWidth = Math.max(1, input.logo.width * factor)
+  const logoHeight = Math.max(1, input.logo.height * factor)
+  const bottomInset = input.textOverlay ? 330 * unit + pad * 0.35 : pad
+  const x = input.position.endsWith('left') ? pad : width - pad - logoWidth
+  const y = input.position.startsWith('bottom') ? height - bottomInset - logoHeight : pad
+
+  context.save()
+  context.globalAlpha = Math.min(1, Math.max(0, input.opacity))
+  context.imageSmoothingEnabled = true
+  context.imageSmoothingQuality = 'high'
+  context.shadowColor = 'rgba(0, 0, 0, 0.35)'
+  context.shadowBlur = 18 * unit
+  context.shadowOffsetY = 4 * unit
+  context.drawImage(input.logo.bitmap, x, y, logoWidth, logoHeight)
   context.restore()
 }

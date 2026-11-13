@@ -2,7 +2,12 @@ import { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } from 'elect
 import { promises as fs } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, type PickedFile } from '../shared/api'
+import {
+  AUDIO_EXTENSIONS,
+  IMAGE_EXTENSIONS,
+  LOGO_EXTENSIONS,
+  type PickedFile
+} from '../shared/api'
 import appIcon from '../../build/icon.png?asset'
 
 const isDev = !app.isPackaged
@@ -90,6 +95,21 @@ function defaultExportDirectory(): string {
   }
 }
 
+async function pickImage(
+  title: string,
+  extensions: readonly string[]
+): Promise<PickedFile | null> {
+  const result = await dialog.showOpenDialog({
+    title,
+    properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: [...extensions] }]
+  })
+  if (result.canceled || result.filePaths.length === 0) return null
+  const picked = await statFile(result.filePaths[0])
+  readable.add(picked.path)
+  return picked
+}
+
 function registerIpc(): void {
   ipcMain.handle('dialog:audio', async (): Promise<PickedFile | null> => {
     const result = await dialog.showOpenDialog({
@@ -103,17 +123,8 @@ function registerIpc(): void {
     return picked
   })
 
-  ipcMain.handle('dialog:image', async (): Promise<PickedFile | null> => {
-    const result = await dialog.showOpenDialog({
-      title: 'Choose a background image',
-      properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: [...IMAGE_EXTENSIONS] }]
-    })
-    if (result.canceled || result.filePaths.length === 0) return null
-    const picked = await statFile(result.filePaths[0])
-    readable.add(picked.path)
-    return picked
-  })
+  ipcMain.handle('dialog:image', () => pickImage('Choose a background image', IMAGE_EXTENSIONS))
+  ipcMain.handle('dialog:logo', () => pickImage('Choose a logo', LOGO_EXTENSIONS))
 
   ipcMain.handle('fs:read', async (_event, path: string): Promise<Uint8Array> => {
     if (!readable.has(path)) throw new Error('That file was not opened through Sifr.')

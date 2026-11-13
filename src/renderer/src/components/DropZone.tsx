@@ -6,13 +6,15 @@ type DropZoneProps = {
   filled: boolean
   thumbnail?: string
   glyph: ReactNode
-  kind: 'audio' | 'image'
+  kind: 'audio' | 'image' | 'logo'
   onPick: () => void
   onFile: (file: File) => void
 }
 
 const AUDIO_PATTERN = /\.(mp3|wav|flac|m4a|aac|ogg|oga|opus|aif|aiff)$/i
 const IMAGE_PATTERN = /\.(png|jpe?g|webp|avif|gif|bmp)$/i
+const LOGO_PATTERN = /\.(png|webp|avif)$/i
+const LOGO_TYPES = new Set(['image/png', 'image/webp', 'image/avif'])
 
 export function DropZone({
   title,
@@ -31,6 +33,9 @@ export function DropZone({
     (file: File) => {
       if (kind === 'audio') {
         return file.type.startsWith('audio/') || AUDIO_PATTERN.test(file.name)
+      }
+      if (kind === 'logo') {
+        return LOGO_TYPES.has(file.type) || LOGO_PATTERN.test(file.name)
       }
       return file.type.startsWith('image/') || IMAGE_PATTERN.test(file.name)
     },

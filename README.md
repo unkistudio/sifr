@@ -5,14 +5,16 @@ music visualiser video. Everything runs locally — no upload, no account, no se
 
 ## What it does
 
-1. Drop in an audio file (MP3, WAV, FLAC, M4A, OGG, Opus) and a background image.
+1. Drop in an audio file (MP3, WAV, FLAC, M4A, OGG, Opus), a background image, and an
+   optional transparent logo.
 2. Title and artist are read from the file's ID3 tags where available, and stay editable.
 3. A neon spectrum ring is built from the audio: 64–256 mirrored ticks with bass-driven
    scale, onset pulses, peak-hold caps and bloom — or a single smooth waveform ring with
    no gaps. The artwork sits in the centre as a slowly rotating disc, washed through a
    filmic composite.
 4. A now-playing block along the bottom carries the title, artist, track waveform and a
-   glowing song timeline — all driven by the playhead.
+   glowing song timeline — all driven by the playhead — with an optional logo in any
+   corner.
 5. Preview it live, then export to MP4 (or WebM) at 1080p, 30 or 60 fps.
 
 ## Requirements

@@ -507,6 +507,73 @@ select {
   }
 }
 
+/* ---------- logo position ---------- */
+
+.position-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.position-cell {
+  position: relative;
+  height: 34px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--panel-2);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.position-cell:hover {
+  border-color: #3a3a44;
+}
+
+.position-cell:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.35);
+  outline-offset: 2px;
+}
+
+.position-cell[aria-pressed='true'] {
+  border-color: var(--tint);
+  background: var(--panel-3);
+  box-shadow: inset 0 0 0 1px var(--tint);
+}
+
+.position-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--muted-2);
+}
+
+.position-cell[aria-pressed='true'] .position-dot {
+  background: var(--tint);
+}
+
+.position-dot.is-top-left {
+  top: 7px;
+  left: 7px;
+}
+
+.position-dot.is-top-right {
+  top: 7px;
+  right: 7px;
+}
+
+.position-dot.is-bottom-left {
+  bottom: 7px;
+  left: 7px;
+}
+
+.position-dot.is-bottom-right {
+  bottom: 7px;
+  right: 7px;
+}
+
 /* ---------- segmented ---------- */
 
 .segmented-row {

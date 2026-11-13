@@ -13,10 +13,11 @@ import {
   SCREEN_VERTEX,
   SMOOTH_RING_FRAGMENT
 } from './shaders'
-import { buildWaveform, drawOverlay, rgbCss, type WaveformArt } from './overlay'
+import { buildWaveform, drawLogo, drawOverlay, rgbCss, type WaveformArt } from './overlay'
 import { canRenderHdr, createTarget, releaseTarget, type RenderTarget } from './framebuffer'
 import type { Palette, Rgb } from '../artwork/palette'
 import type { Artwork } from '../artwork/image'
+import type { Logo, LogoPosition } from '../artwork/logo'
 import {
   createRowSampler,
   readRow,
@@ -44,6 +45,8 @@ export type StyleState = {
   accentAlt: string
   textPosition: 'bottom' | 'none'
   textScale: number
+  logoPosition: LogoPosition
+  logoScale: number
   showTitle: boolean
   showArtist: boolean
   showWaveform: boolean
@@ -69,6 +72,8 @@ export const DEFAULT_STYLE: StyleState = {
   accentAlt: '#9a9ea6',
   textPosition: 'bottom',
   textScale: 1,
+  logoPosition: 'top-right',
+  logoScale: 0.08,
   showTitle: true,
   showArtist: true,
   showWaveform: false,
@@ -82,6 +87,7 @@ export type FrameInput = {
   artist: string
   palette: Palette
   style: StyleState
+  logo: Logo | null
 }
 
 type ProgramInfo = {
@@ -735,13 +741,14 @@ export class VisualScene {
     context.globalCompositeOperation = 'source-over'
     context.drawImage(this.glCanvas as CanvasImageSource, 0, 0, width, height)
 
+    const overlayOpacity = Math.min(1, 0.45 + smoothstep(0, 0.7, input.time))
     drawOverlay(context, {
       width,
       height,
       title: style.showTitle ? input.title : '',
       artist: style.showArtist ? input.artist : '',
       position: style.textPosition,
-      opacity: Math.min(1, 0.45 + smoothstep(0, 0.7, input.time)),
+      opacity: overlayOpacity,
       scale: style.textScale,
       progress,
       elapsed: input.time,
@@ -751,6 +758,18 @@ export class VisualScene {
       showWaveform: style.showWaveform,
       showTimeline: style.showTimeline
     })
+
+    if (input.logo) {
+      drawLogo(context, {
+        width,
+        height,
+        logo: input.logo,
+        position: style.logoPosition,
+        scale: style.logoScale,
+        opacity: overlayOpacity,
+        textOverlay: style.textPosition !== 'none'
+      })
+    }
   }
 
   private brightPass(): void {

@@ -91,7 +91,8 @@ export function PreviewStage(): React.JSX.Element {
           title: state.title,
           artist: state.artist,
           palette: state.artwork?.palette ?? NEUTRAL_PALETTE,
-          style: state.style
+          style: state.style,
+          logo: state.logo
         })
         dirty = false
       }

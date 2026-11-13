@@ -2,12 +2,21 @@ import { Slider } from './Slider'
 import { Segmented } from './Segmented'
 import { Toggle } from './Toggle'
 import { InfoTip } from './InfoTip'
+import type { LogoPosition } from '../core/artwork/logo'
 import { useSifr } from '../store'
 
 const percent = (value: number): string => `${Math.round(value * 100)}%`
 
+const LOGO_POSITIONS: { value: LogoPosition; label: string }[] = [
+  { value: 'top-left', label: 'Top left' },
+  { value: 'top-right', label: 'Top right' },
+  { value: 'bottom-left', label: 'Bottom left' },
+  { value: 'bottom-right', label: 'Bottom right' }
+]
+
 export function StyleRail(): React.JSX.Element {
   const style = useSifr((state) => state.style)
+  const logo = useSifr((state) => state.logo)
   const patch = useSifr((state) => state.patchStyle)
   const reset = useSifr((state) => state.resetStyle)
 
@@ -242,6 +251,47 @@ export function StyleRail(): React.JSX.Element {
           />
         </div>
       </section>
+
+      {logo && (
+        <section>
+          <div className="section-title">Logo</div>
+          <div className="control">
+            <div className="control-head">
+              <span className="control-label">
+                Position
+                <InfoTip
+                  label="Logo position"
+                  text="Where the logo sits. Bottom positions move above the text overlay while it is on."
+                />
+              </span>
+            </div>
+            <div className="position-grid" role="group" aria-label="Logo position">
+              {LOGO_POSITIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className="position-cell"
+                  aria-label={option.label}
+                  aria-pressed={style.logoPosition === option.value}
+                  onClick={() => patch({ logoPosition: option.value })}
+                >
+                  <span className={`position-dot is-${option.value}`} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <Slider
+            label="Size"
+            value={style.logoScale}
+            min={0.04}
+            max={0.18}
+            step={0.005}
+            format={percent}
+            hint="How large the logo is relative to the frame."
+            onChange={(logoScale) => patch({ logoScale })}
+          />
+        </section>
+      )}
     </aside>
   )
 }

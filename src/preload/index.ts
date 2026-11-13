@@ -4,6 +4,7 @@ import type { SifrApi } from '../shared/api'
 const api: SifrApi = {
   openAudio: () => ipcRenderer.invoke('dialog:audio'),
   openImage: () => ipcRenderer.invoke('dialog:image'),
+  openLogo: () => ipcRenderer.invoke('dialog:logo'),
   readFile: (path) => ipcRenderer.invoke('fs:read', path),
   chooseExportPath: (defaultName) => ipcRenderer.invoke('dialog:save', defaultName),
   beginExport: (path) => ipcRenderer.invoke('export:begin', path),
