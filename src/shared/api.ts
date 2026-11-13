@@ -31,7 +31,7 @@ export type TranscodeProgress = {
 }
 
 export type SifrApi = {
-  openAudio(): Promise<PickedFile | null>
+  openAudio(multiple?: boolean): Promise<PickedFile[]>
   openImage(): Promise<PickedFile | null>
   openLogo(): Promise<PickedFile | null>
   readFile(path: string): Promise<Uint8Array>

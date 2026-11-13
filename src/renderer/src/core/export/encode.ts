@@ -7,9 +7,9 @@ import {
   WebMOutputFormat,
   type StreamTargetChunk
 } from 'mediabunny'
-import type { Track } from '../audio/decode'
 import type { Palette } from '../artwork/palette'
 import type { Logo } from '../artwork/logo'
+import type { Timeline } from '../audio/timeline'
 import type { FfmpegInfo } from '../../../../shared/api'
 import type { VisualScene, StyleState } from '../render/scene'
 
@@ -44,12 +44,10 @@ export type EncodePlan = {
 
 export type ExportRequest = {
   scene: VisualScene
-  track: Track
+  timeline: Timeline
   palette: Palette
   style: StyleState
   logo: Logo | null
-  title: string
-  artist: string
   settings: ExportSettings
   plan: EncodePlan
   destination: string
@@ -262,23 +260,16 @@ export async function negotiatePlans(settings: ExportSettings): Promise<EncodePl
   return plans
 }
 
-function trimAudio(buffer: AudioBuffer, duration: number): AudioBuffer {
-  const wanted = Math.round(duration * buffer.sampleRate)
-  if (wanted >= buffer.length) return buffer
-  const frames = Math.max(1, wanted)
-  const trimmed = new AudioBuffer({
-    length: frames,
-    sampleRate: buffer.sampleRate,
-    numberOfChannels: buffer.numberOfChannels
+function silenceBuffer(duration: number, sampleRate: number): AudioBuffer {
+  return new AudioBuffer({
+    length: Math.max(1, Math.round(duration * sampleRate)),
+    sampleRate,
+    numberOfChannels: 2
   })
-  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-    trimmed.copyToChannel(buffer.getChannelData(channel).subarray(0, frames), channel)
-  }
-  return trimmed
 }
 
 export async function exportVideo(request: ExportRequest): Promise<ExportResult> {
-  const { settings, plan } = request
+  const { settings, plan, timeline } = request
   const { id } = await window.sifr.beginExport(request.destination)
 
   try {
@@ -312,12 +303,18 @@ export async function exportVideo(request: ExportRequest): Promise<ExportResult>
     })
     output.addAudioTrack(audioSource)
 
-    const totalFrames = Math.max(1, Math.round(request.track.duration * settings.fps))
-    const videoDuration = totalFrames / settings.fps
+    const totalFrames = Math.max(1, Math.round(timeline.duration * settings.fps))
+    const sampleRate = timeline.segments[0]?.track.buffer.sampleRate ?? 48000
 
     try {
       await output.start()
-      await audioSource.add(trimAudio(request.track.buffer, videoDuration))
+      for (let index = 0; index < timeline.segments.length; index++) {
+        const segment = timeline.segments[index]
+        await audioSource.add(segment.track.buffer)
+        const next = timeline.segments[index + 1]
+        const gap = next ? next.start - segment.end : 0
+        if (gap > 0.001) await audioSource.add(silenceBuffer(gap, sampleRate))
+      }
     } catch (error) {
       await output.cancel().catch(() => undefined)
       throw new EncodeSetupError(describe(error))
@@ -334,9 +331,7 @@ export async function exportVideo(request: ExportRequest): Promise<ExportResult>
       const time = frame / settings.fps
       request.scene.render({
         time,
-        duration: request.track.duration,
-        title: request.title,
-        artist: request.artist,
+        duration: timeline.duration,
         palette: request.palette,
         style: request.style,
         logo: request.logo

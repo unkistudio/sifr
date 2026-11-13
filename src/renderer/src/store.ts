@@ -2,6 +2,12 @@ import { create } from 'zustand'
 import { loadTrack, type Track } from './core/audio/decode'
 import { analyseTrack, type Analysis } from './core/audio/analyse'
 import { Playback } from './core/audio/playback'
+import {
+  buildTimeline,
+  MAX_COMPILATION_SECONDS,
+  type CompilationTrack,
+  type Timeline
+} from './core/audio/timeline'
 import { loadArtwork, type Artwork } from './core/artwork/image'
 import { loadLogo as readLogo, type Logo } from './core/artwork/logo'
 import { DEFAULT_STYLE, VisualScene, type StyleState } from './core/render/scene'
@@ -38,13 +44,25 @@ export type ExportResultInfo = { path: string; size: number; label: string }
 
 type Busy = { label: string; ratio: number }
 
+export type AudioFileInput = {
+  name: string
+  size: number
+  read: () => Promise<ArrayBuffer>
+}
+
 type State = {
-  track: Track | null
-  analysis: Analysis | null
+  mode: 'single' | 'compilation'
+  singleTrack: CompilationTrack | null
+  tracks: CompilationTrack[]
+  timeline: Timeline | null
+  compilationName: string
+  gap: number
+  normalise: boolean
+  selectedTrackId: string | null
+  activeTrackId: string | null
+  playbackEpoch: number
   artwork: Artwork | null
   logo: Logo | null
-  title: string
-  artist: string
   style: StyleState
   config: ExportConfig
   plan: ExportOption | null
@@ -56,12 +74,23 @@ type State = {
   error: string | null
   result: ExportResultInfo | null
 
-  setTitle(value: string): void
-  setArtist(value: string): void
+  setMode(mode: 'single' | 'compilation'): void
+  setCompilationName(value: string): void
+  setTrackTitle(id: string, value: string): void
+  setTrackArtist(id: string, value: string): void
+  setGap(value: number): void
+  setNormalise(value: boolean): void
+  selectTrack(id: string | null): void
+  setActiveTrack(id: string | null): void
+  addTracks(items: AudioFileInput[]): Promise<void>
+  loadSingleTrack(items: AudioFileInput[]): Promise<void>
+  removeTrack(id: string): void
+  moveTrack(id: string, delta: number): void
+  moveTrackTo(id: string, targetIndex: number): void
+  clearTracks(): void
   patchStyle(patch: Partial<StyleState>): void
   patchConfig(patch: Partial<ExportConfig>): void
   refreshPlan(): Promise<void>
-  loadAudio(bytes: ArrayBuffer, name: string): Promise<void>
   loadImage(bytes: ArrayBuffer, name: string): Promise<void>
   loadLogo(bytes: ArrayBuffer, name: string): Promise<void>
   clearLogo(): void
@@ -81,7 +110,7 @@ const idleExport: ExportState = {
 }
 
 let playbackInstance: Playback | null = null
-let audioToken = 0
+let trackToken = 0
 let planToken = 0
 let cancelRequest: (() => void) | null = null
 
@@ -117,13 +146,76 @@ function swapExtension(path: string, container: 'mp4' | 'webm'): string {
   return `${path}.${container}`
 }
 
+function toStereo(buffer: AudioBuffer): AudioBuffer {
+  if (buffer.numberOfChannels === 2) return buffer
+  const stereo = new AudioBuffer({
+    length: buffer.length,
+    sampleRate: buffer.sampleRate,
+    numberOfChannels: 2
+  })
+  const mono = buffer.getChannelData(0)
+  stereo.copyToChannel(mono, 0)
+  stereo.copyToChannel(mono, 1)
+  return stereo
+}
+
+function applyGain(buffer: AudioBuffer, gain: number): void {
+  if (Math.abs(gain - 1) < 1e-4) return
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const data = buffer.getChannelData(channel)
+    for (let i = 0; i < data.length; i++) data[i] *= gain
+  }
+}
+
+function naturalGainFor(mono: Float32Array, peak: number): number {
+  let sum = 0
+  for (let i = 0; i < mono.length; i++) sum += mono[i] * mono[i]
+  const rms = Math.sqrt(sum / Math.max(1, mono.length))
+  let gain = 0.125 / Math.max(rms, 0.001)
+  gain = Math.min(4, Math.max(0.25, gain))
+  return Math.min(gain, 0.98 / Math.max(peak, 0.0001))
+}
+
+function makeCompilationTrack(
+  id: string,
+  track: Track,
+  analysis: Analysis,
+  item: AudioFileInput,
+  normalise: boolean
+): CompilationTrack {
+  const naturalGain = naturalGainFor(track.mono, track.peak)
+  const buffer = toStereo(track.buffer)
+  const appliedGain = normalise ? naturalGain : 1
+  if (normalise) applyGain(buffer, appliedGain)
+
+  return {
+    id,
+    name: item.name,
+    buffer,
+    analysis,
+    title: track.tags.title || stripExtension(item.name),
+    artist: track.tags.artist || '',
+    duration: buffer.duration,
+    sampleRate: track.sampleRate,
+    channels: track.channels,
+    naturalGain,
+    appliedGain
+  }
+}
+
 export const useSifr = create<State>()((set, get) => ({
-  track: null,
-  analysis: null,
+  mode: 'single',
+  singleTrack: null,
+  tracks: [],
+  timeline: null,
+  compilationName: 'Sifr compilation',
+  gap: 0.5,
+  normalise: false,
+  selectedTrackId: null,
+  activeTrackId: null,
+  playbackEpoch: 0,
   artwork: null,
   logo: null,
-  title: '',
-  artist: '',
   style: DEFAULT_STYLE,
   config: { aspect: '16:9', fps: 60, quality: 'high' },
   plan: null,
@@ -135,8 +227,345 @@ export const useSifr = create<State>()((set, get) => ({
   error: null,
   result: null,
 
-  setTitle: (value) => set({ title: value }),
-  setArtist: (value) => set({ artist: value }),
+  setMode: (mode) => {
+    const state = get()
+    if (state.mode === mode || state.busy) return
+
+    if (mode === 'compilation') {
+      let tracks = state.tracks
+      let selectedTrackId = state.selectedTrackId
+      if (tracks.length === 0 && state.singleTrack) {
+        tracks = [state.singleTrack]
+        selectedTrackId = state.singleTrack.id
+      }
+      const timeline = buildTimeline(tracks, state.gap)
+      getPlayback().load(timeline)
+      set({
+        mode: 'compilation',
+        tracks,
+        selectedTrackId,
+        timeline,
+        activeTrackId: null,
+        playbackEpoch: state.playbackEpoch + 1
+      })
+      return
+    }
+
+    let singleTrack = state.singleTrack
+    if (state.tracks.length > 0) {
+      singleTrack =
+        state.tracks.find((track) => track.id === state.selectedTrackId) ?? state.tracks[0]
+    }
+    const timeline = buildTimeline(singleTrack ? [singleTrack] : [], 0)
+    getPlayback().load(timeline)
+    set({
+      mode: 'single',
+      singleTrack,
+      timeline,
+      activeTrackId: null,
+      playbackEpoch: state.playbackEpoch + 1
+    })
+  },
+
+  setCompilationName: (value) => set({ compilationName: value }),
+
+  setTrackTitle: (id, value) => {
+    const state = get()
+    if (state.mode === 'single') {
+      if (!state.singleTrack || state.singleTrack.id !== id) return
+      const singleTrack = { ...state.singleTrack, title: value }
+      const tracks = state.tracks.map((track) =>
+        track.id === singleTrack.id ? singleTrack : track
+      )
+      set({ singleTrack, tracks, timeline: buildTimeline([singleTrack], 0) })
+      return
+    }
+    const tracks = state.tracks.map((track) =>
+      track.id === id ? { ...track, title: value } : track
+    )
+    set({ tracks, timeline: buildTimeline(tracks, state.gap) })
+  },
+
+  setTrackArtist: (id, value) => {
+    const state = get()
+    if (state.mode === 'single') {
+      if (!state.singleTrack || state.singleTrack.id !== id) return
+      const singleTrack = { ...state.singleTrack, artist: value }
+      const tracks = state.tracks.map((track) =>
+        track.id === singleTrack.id ? singleTrack : track
+      )
+      set({ singleTrack, tracks, timeline: buildTimeline([singleTrack], 0) })
+      return
+    }
+    const tracks = state.tracks.map((track) =>
+      track.id === id ? { ...track, artist: value } : track
+    )
+    set({ tracks, timeline: buildTimeline(tracks, state.gap) })
+  },
+
+  setGap: (value) => {
+    const state = get()
+    if (state.busy || state.mode !== 'compilation') return
+    if (state.tracks.length < 2) {
+      set({ gap: value })
+      return
+    }
+    const sum = state.tracks.reduce((total, track) => total + track.duration, 0)
+    const maxGap = Math.max(0, (MAX_COMPILATION_SECONDS - sum) / (state.tracks.length - 1))
+    const gap = Math.min(Math.max(0, value), Math.min(3, maxGap))
+    if (Math.abs(gap - state.gap) < 1e-6) return
+    const timeline = buildTimeline(state.tracks, gap)
+    getPlayback().load(timeline)
+    set({
+      gap,
+      timeline,
+      activeTrackId: null,
+      playbackEpoch: state.playbackEpoch + 1
+    })
+  },
+
+  setNormalise: (value) => {
+    const state = get()
+    if (state.busy || state.mode !== 'compilation' || value === state.normalise) return
+    const tracks = state.tracks.map((track) => {
+      const target = value ? track.naturalGain : 1
+      const delta = target / (track.appliedGain || 1)
+      if (Math.abs(delta - 1) > 1e-4) applyGain(track.buffer, delta)
+      return { ...track, appliedGain: target }
+    })
+    const timeline = buildTimeline(tracks, state.gap)
+    getPlayback().load(timeline)
+    set({
+      normalise: value,
+      tracks,
+      timeline,
+      activeTrackId: null,
+      playbackEpoch: state.playbackEpoch + 1
+    })
+  },
+
+  selectTrack: (id) => set({ selectedTrackId: id }),
+  setActiveTrack: (id) => set({ activeTrackId: id }),
+
+  addTracks: async (items) => {
+    if (items.length === 0 || get().busy || get().mode !== 'compilation') return
+    const token = ++trackToken
+    const state = get()
+    const gap = state.gap
+    const tracks = [...state.tracks]
+    let added = 0
+    let total = state.timeline?.duration ?? 0
+
+    set({ error: null, result: null })
+    for (let index = 0; index < items.length; index++) {
+      if (token !== trackToken) return
+      const item = items[index]
+      if (item.size > MAX_AUDIO_BYTES) {
+        set({ error: `“${item.name}” is larger than 600 MB and was skipped.` })
+        continue
+      }
+
+      set({
+        busy: {
+          label: `Reading track ${index + 1} of ${items.length}`,
+          ratio: (index + 0.05) / items.length
+        }
+      })
+
+      try {
+        const bytes = await item.read()
+        if (token !== trackToken) return
+        if (bytes.byteLength > MAX_AUDIO_BYTES) {
+          throw new Error('That file is larger than 600 MB.')
+        }
+
+        const track = await loadTrack(bytes, item.name)
+        if (token !== trackToken) return
+        if (track.duration < 1) throw new Error('That track is shorter than a second.')
+
+        const projected = total + (tracks.length > 0 ? gap : 0) + track.duration
+        if (projected > MAX_COMPILATION_SECONDS) {
+          set({
+            error: `Compilations are limited to 60 minutes. “${item.name}” was not added.`
+          })
+          break
+        }
+
+        set({
+          busy: {
+            label: `Analysing track ${index + 1} of ${items.length}`,
+            ratio: (index + 0.1) / items.length
+          }
+        })
+
+        const analysis = await analyseTrack(track.mono, track.sampleRate, (ratio) => {
+          if (token !== trackToken) return
+          set({
+            busy: {
+              label: `Analysing track ${index + 1} of ${items.length}`,
+              ratio: (index + 0.1 + ratio * 0.85) / items.length
+            }
+          })
+        })
+        if (token !== trackToken) return
+
+        tracks.push(
+          makeCompilationTrack(
+            `${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`,
+            track,
+            analysis,
+            item,
+            state.normalise
+          )
+        )
+        total = projected
+        added += 1
+      } catch (error) {
+        set({ error: `Could not read “${item.name}”. ${describe(error)}` })
+      }
+    }
+
+    if (token !== trackToken) return
+    if (added === 0) {
+      set({ busy: null })
+      return
+    }
+
+    const finalGap = get().gap
+    const timeline = buildTimeline(tracks, finalGap)
+    getPlayback().load(timeline)
+    const firstNew = tracks[state.tracks.length]
+    set({
+      tracks,
+      timeline,
+      selectedTrackId: firstNew?.id ?? state.selectedTrackId ?? tracks[0]?.id ?? null,
+      activeTrackId: null,
+      playbackEpoch: get().playbackEpoch + 1,
+      busy: null
+    })
+  },
+
+  loadSingleTrack: async (items) => {
+    const item = items[0]
+    if (!item || get().busy || get().mode !== 'single') return
+    const token = ++trackToken
+    set({ error: null, result: null })
+
+    if (item.size > MAX_AUDIO_BYTES) {
+      set({ error: `“${item.name}” is larger than 600 MB and was skipped.` })
+      return
+    }
+
+    set({ busy: { label: 'Reading track', ratio: 0.05 } })
+    try {
+      const bytes = await item.read()
+      if (token !== trackToken) return
+      if (bytes.byteLength > MAX_AUDIO_BYTES) {
+        throw new Error('That file is larger than 600 MB.')
+      }
+
+      const track = await loadTrack(bytes, item.name)
+      if (token !== trackToken) return
+      if (track.duration < 1) throw new Error('That track is shorter than a second.')
+
+      set({ busy: { label: 'Analysing track', ratio: 0.1 } })
+      const analysis = await analyseTrack(track.mono, track.sampleRate, (ratio) => {
+        if (token !== trackToken) return
+        set({ busy: { label: 'Analysing track', ratio: 0.1 + ratio * 0.88 } })
+      })
+      if (token !== trackToken) return
+
+      const singleTrack = makeCompilationTrack(
+        `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        track,
+        analysis,
+        item,
+        false
+      )
+      const timeline = buildTimeline([singleTrack], 0)
+      getPlayback().load(timeline)
+      set({
+        singleTrack,
+        timeline,
+        activeTrackId: null,
+        playbackEpoch: get().playbackEpoch + 1,
+        busy: null
+      })
+    } catch (error) {
+      if (token !== trackToken) return
+      set({ busy: null, error: `Could not read that audio file. ${describe(error)}` })
+    }
+  },
+
+  removeTrack: (id) => {
+    const state = get()
+    if (state.busy || state.mode !== 'compilation') return
+    const tracks = state.tracks.filter((track) => track.id !== id)
+    const timeline = buildTimeline(tracks, state.gap)
+    getPlayback().load(timeline)
+    set({
+      tracks,
+      timeline,
+      selectedTrackId:
+        state.selectedTrackId === id ? (tracks[0]?.id ?? null) : state.selectedTrackId,
+      activeTrackId: null,
+      playbackEpoch: state.playbackEpoch + 1
+    })
+  },
+
+  moveTrack: (id, delta) => {
+    const state = get()
+    if (state.busy || state.mode !== 'compilation') return
+    const index = state.tracks.findIndex((track) => track.id === id)
+    if (index < 0) return
+    const target = index + delta
+    if (target < 0 || target >= state.tracks.length) return
+    const tracks = [...state.tracks]
+    const [track] = tracks.splice(index, 1)
+    tracks.splice(target, 0, track)
+    const timeline = buildTimeline(tracks, state.gap)
+    getPlayback().load(timeline)
+    set({
+      tracks,
+      timeline,
+      activeTrackId: null,
+      playbackEpoch: state.playbackEpoch + 1
+    })
+  },
+
+  moveTrackTo: (id, targetIndex) => {
+    const state = get()
+    if (state.busy || state.mode !== 'compilation') return
+    const index = state.tracks.findIndex((track) => track.id === id)
+    if (index < 0) return
+    const target = Math.min(Math.max(0, targetIndex), state.tracks.length - 1)
+    if (target === index) return
+    const tracks = [...state.tracks]
+    const [track] = tracks.splice(index, 1)
+    tracks.splice(target, 0, track)
+    const timeline = buildTimeline(tracks, state.gap)
+    getPlayback().load(timeline)
+    set({
+      tracks,
+      timeline,
+      activeTrackId: null,
+      playbackEpoch: state.playbackEpoch + 1
+    })
+  },
+
+  clearTracks: () => {
+    if (get().busy || get().mode !== 'compilation') return
+    const timeline = buildTimeline([], get().gap)
+    getPlayback().load(timeline)
+    set({
+      tracks: [],
+      timeline,
+      selectedTrackId: null,
+      activeTrackId: null,
+      playbackEpoch: get().playbackEpoch + 1
+    })
+  },
+
   patchStyle: (patch) => set((state) => ({ style: { ...state.style, ...patch } })),
   patchConfig: (patch) => {
     set((state) => ({ config: { ...state.config, ...patch } }))
@@ -169,41 +598,6 @@ export const useSifr = create<State>()((set, get) => ({
     } catch (error) {
       if (token !== planToken) return
       set({ plan: null, options: [], planError: describe(error) })
-    }
-  },
-
-  loadAudio: async (bytes, name) => {
-    const token = ++audioToken
-    if (bytes.byteLength > MAX_AUDIO_BYTES) {
-      set({ error: 'That file is larger than 600 MB. Try a compressed copy.' })
-      return
-    }
-
-    set({ busy: { label: 'Decoding audio', ratio: 0.02 }, error: null, result: null })
-    try {
-      const track = await loadTrack(bytes, name)
-      if (token !== audioToken) return
-      if (track.duration < 1) throw new Error('That track is shorter than a second.')
-
-      getPlayback().load(track.buffer)
-      const fallbackTitle = track.tags.title || stripExtension(name)
-      set({
-        track,
-        analysis: null,
-        busy: { label: 'Analysing audio', ratio: 0.06 },
-        title: fallbackTitle || get().title,
-        artist: track.tags.artist || get().artist
-      })
-
-      const analysis = await analyseTrack(track.mono, track.sampleRate, (ratio) => {
-        if (token !== audioToken) return
-        set({ busy: { label: 'Analysing audio', ratio: 0.06 + ratio * 0.94 } })
-      })
-      if (token !== audioToken) return
-      set({ analysis, busy: null })
-    } catch (error) {
-      if (token !== audioToken) return
-      set({ busy: null, error: `Could not read that audio file. ${describe(error)}` })
     }
   },
 
@@ -247,13 +641,16 @@ export const useSifr = create<State>()((set, get) => ({
 
   runExport: async () => {
     const state = get()
-    if (state.exporting.active) return
-    if (!state.track || !state.analysis || !state.artwork) {
+    if (state.exporting.active || state.busy) return
+    if (!state.timeline || state.timeline.segments.length === 0 || !state.artwork) {
       set({ error: 'Add a track and a background image before exporting.' })
       return
     }
 
     await ensureFonts()
+
+    const timeline = state.timeline
+    const trackLabel = timeline.segments.length === 1 ? '1 track' : `${timeline.segments.length} tracks`
 
     const { width, height } = dimensionsFor(state.config.aspect)
     const fps = state.config.fps
@@ -290,9 +687,15 @@ export const useSifr = create<State>()((set, get) => ({
     const preferred = options[0]
     set({ plan: preferred, options, ffmpeg, planError: null })
 
-    const base = safeFileName(
-      [state.title || stripExtension(state.track.name), state.artist].filter(Boolean).join(' - ')
-    )
+    const firstTrack = timeline.segments[0]?.track
+    const base =
+      state.mode === 'single' && firstTrack
+        ? safeFileName(
+            [firstTrack.title || stripExtension(firstTrack.name), firstTrack.artist]
+              .filter(Boolean)
+              .join(' - ')
+          )
+        : safeFileName(state.compilationName || 'Sifr compilation')
     const containers = [...new Set(options.map((option) => option.container))]
     const destination = await window.sifr.chooseExportPath(
       `${base || 'sifr visualiser'}.${preferred.container}`,
@@ -319,7 +722,7 @@ export const useSifr = create<State>()((set, get) => ({
 
     const scene = VisualScene.create(width, height)
     try {
-      scene.setAnalysis(state.analysis)
+      scene.setTimeline(timeline)
       scene.setArtwork(state.artwork)
 
       const renderProgress = (progress: {
@@ -342,12 +745,10 @@ export const useSifr = create<State>()((set, get) => ({
         const temp = await window.sifr.createTempExportPath('webm')
         await exportVideo({
           scene,
-          track: state.track,
+          timeline,
           palette: state.artwork.palette,
           style: state.style,
           logo: state.logo,
-          title: state.title,
-          artist: state.artist,
           settings,
           plan: selected.renderPlan,
           destination: temp,
@@ -386,7 +787,7 @@ export const useSifr = create<State>()((set, get) => ({
           const converted = await window.sifr.transcodeToMp4(
             temp,
             destination,
-            state.track.duration,
+            timeline.duration,
             jobId
           )
           if (cancelled) {
@@ -398,7 +799,7 @@ export const useSifr = create<State>()((set, get) => ({
             result: {
               path: converted.path,
               size: converted.size,
-              label: `${width}×${height} · ${selected.label} · ${formatBytes(converted.size)}`
+              label: `${trackLabel} · ${width}×${height} · ${selected.label} · ${formatBytes(converted.size)}`
             }
           })
           return
@@ -413,12 +814,10 @@ export const useSifr = create<State>()((set, get) => ({
       try {
         const result = await exportVideo({
           scene,
-          track: state.track,
+          timeline,
           palette: state.artwork.palette,
           style: state.style,
           logo: state.logo,
-          title: state.title,
-          artist: state.artist,
           settings,
           plan: option.renderPlan,
           destination: destinationPath,
@@ -430,7 +829,7 @@ export const useSifr = create<State>()((set, get) => ({
           result: {
             path: result.path,
             size: result.size,
-            label: `${width}×${height} · ${option.label} · ${formatBytes(result.size)}`
+            label: `${trackLabel} · ${width}×${height} · ${option.label} · ${formatBytes(result.size)}`
           }
         })
         return
@@ -444,12 +843,10 @@ export const useSifr = create<State>()((set, get) => ({
           set({ plan: webm, exporting: { ...idleExport, active: true, phase: 'preparing' } })
           const result = await exportVideo({
             scene,
-            track: state.track,
+            timeline,
             palette: state.artwork.palette,
             style: state.style,
             logo: state.logo,
-            title: state.title,
-            artist: state.artist,
             settings,
             plan: webm.renderPlan,
             destination: destinationPath,
@@ -461,7 +858,7 @@ export const useSifr = create<State>()((set, get) => ({
             result: {
               path: result.path,
               size: result.size,
-              label: `${width}×${height} · ${option.label} · ${formatBytes(result.size)} · fallback container`
+              label: `${trackLabel} · ${width}×${height} · ${option.label} · ${formatBytes(result.size)} · fallback container`
             }
           })
           return

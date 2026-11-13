@@ -181,15 +181,21 @@ async function pickImage(
 }
 
 function registerIpc(): void {
-  ipcMain.handle('dialog:audio', async (): Promise<PickedFile | null> => {
+  ipcMain.handle('dialog:audio', async (_event, multiple: boolean): Promise<PickedFile[]> => {
+    const properties: Array<'openFile' | 'multiSelections'> = ['openFile']
+    if (multiple) properties.push('multiSelections')
     const result = await dialog.showOpenDialog({
-      title: 'Choose a track',
-      properties: ['openFile'],
+      title: multiple ? 'Add tracks' : 'Choose a track',
+      properties,
       filters: [{ name: 'Audio', extensions: [...AUDIO_EXTENSIONS] }]
     })
-    if (result.canceled || result.filePaths.length === 0) return null
-    const picked = await statFile(result.filePaths[0])
-    readable.add(picked.path)
+    if (result.canceled || result.filePaths.length === 0) return []
+    const picked: PickedFile[] = []
+    for (const filePath of result.filePaths) {
+      const file = await statFile(filePath)
+      readable.add(file.path)
+      picked.push(file)
+    }
     return picked
   })
 

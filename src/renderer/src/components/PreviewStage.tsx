@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { VisualScene } from '../core/render/scene'
 import { NEUTRAL_PALETTE } from '../core/artwork/palette'
 import type { Artwork } from '../core/artwork/image'
-import type { Analysis } from '../core/audio/analyse'
+import { findSegment, type Timeline } from '../core/audio/timeline'
 import { getPlayback, useSifr, type Aspect } from '../store'
 import { formatClock, formatEta } from '../lib/format'
 import { PauseIcon, PlayIcon } from './Icons'
@@ -15,7 +15,8 @@ function previewSize(aspect: Aspect): { width: number; height: number } {
 
 export function PreviewStage(): React.JSX.Element {
   const aspect = useSifr((state) => state.config.aspect)
-  const track = useSifr((state) => state.track)
+  const timeline = useSifr((state) => state.timeline)
+  const playbackEpoch = useSifr((state) => state.playbackEpoch)
   const busy = useSifr((state) => state.busy)
   const exporting = useSifr((state) => state.exporting)
   const cancelExport = useSifr((state) => state.cancelExport)
@@ -44,9 +45,10 @@ export function PreviewStage(): React.JSX.Element {
     }
 
     let artwork: Artwork | null = useSifr.getState().artwork
-    let analysis: Analysis | null = useSifr.getState().analysis
+    let currentTimeline: Timeline | null = useSifr.getState().timeline
+    let lastActiveId: string | null = null
     scene.setArtwork(artwork)
-    scene.setAnalysis(analysis)
+    scene.setTimeline(currentTimeline)
 
     let dirty = true
     redrawRef.current = () => {
@@ -71,25 +73,29 @@ export function PreviewStage(): React.JSX.Element {
         scene.setArtwork(artwork)
         dirty = true
       }
-      if (state.analysis !== analysis) {
-        analysis = state.analysis
-        scene.setAnalysis(analysis)
+      if (state.timeline !== currentTimeline) {
+        currentTimeline = state.timeline
+        scene.setTimeline(currentTimeline)
         dirty = true
       }
 
-      const time = state.track ? playback.time : 0
+      const time = state.timeline ? playback.time : 0
       if (playback.isPlaying && time >= playback.duration - 0.02) {
         playback.pause()
         setPlaying(false)
         dirty = true
       }
 
+      const activeId = findSegment(state.timeline, time)?.track.id ?? null
+      if (activeId !== lastActiveId) {
+        lastActiveId = activeId
+        state.setActiveTrack(activeId)
+      }
+
       if (dirty || playback.isPlaying) {
         scene.render({
           time,
-          duration: state.track?.duration ?? 30,
-          title: state.title,
-          artist: state.artist,
+          duration: state.timeline?.duration ?? 30,
           palette: state.artwork?.palette ?? NEUTRAL_PALETTE,
           style: state.style,
           logo: state.logo
@@ -112,6 +118,12 @@ export function PreviewStage(): React.JSX.Element {
       redrawRef.current = () => undefined
     }
   }, [size.width, size.height])
+
+  useEffect(() => {
+    setPlayhead(0)
+    setPlaying(false)
+    redrawRef.current()
+  }, [playbackEpoch])
 
   const togglePlayback = async (): Promise<void> => {
     const playback = getPlayback()
@@ -137,7 +149,8 @@ export function PreviewStage(): React.JSX.Element {
     redrawRef.current()
   }
 
-  const duration = track?.duration ?? 0
+  const duration = timeline?.duration ?? 0
+  const hasTracks = Boolean(timeline && timeline.segments.length > 0)
   const progress = duration > 0 ? Math.min(1, playhead / duration) : 0
   const percent = `${(progress * 100).toFixed(2)}%`
 
@@ -147,13 +160,13 @@ export function PreviewStage(): React.JSX.Element {
         <div className="stage-shell">
           <canvas ref={canvasRef} className="stage-canvas" width={size.width} height={size.height} />
 
-          {!track && !busy && (
+          {!hasTracks && !busy && (
             <div className="stage-empty">
               <div className="stage-empty-inner">
-                <h2>Drop a track to begin</h2>
+                <h2>Add tracks to begin</h2>
                 <p>
-                  Add an audio file and a background image on the left. The visualiser builds itself
-                  from the audio.
+                  Add one or more audio files and a background image on the left. The visualiser
+                  builds itself from the audio.
                 </p>
               </div>
             </div>
@@ -208,7 +221,7 @@ export function PreviewStage(): React.JSX.Element {
           type="button"
           className="transport-btn is-primary"
           onClick={() => void togglePlayback()}
-          disabled={!track}
+          disabled={!hasTracks}
           aria-label={playing ? 'Pause' : 'Play'}
         >
           {playing ? <PauseIcon /> : <PlayIcon />}

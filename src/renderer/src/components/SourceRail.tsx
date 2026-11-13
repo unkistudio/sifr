@@ -1,40 +1,55 @@
 import { DropZone } from './DropZone'
 import { ImageIcon, MusicIcon } from './Icons'
+import { Segmented } from './Segmented'
+import { TrackList } from './TrackList'
 import { useSifr } from '../store'
 import { formatClock } from '../lib/format'
-
-async function readPickedFile(path: string): Promise<ArrayBuffer> {
-  const bytes = await window.sifr.readFile(path)
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-}
+import { readPickedFile } from '../lib/files'
 
 export function SourceRail(): React.JSX.Element {
-  const track = useSifr((state) => state.track)
+  const mode = useSifr((state) => state.mode)
+  const singleTrack = useSifr((state) => state.singleTrack)
+  const setMode = useSifr((state) => state.setMode)
+  const loadSingleTrack = useSifr((state) => state.loadSingleTrack)
+  const tracks = useSifr((state) => state.tracks)
+  const timeline = useSifr((state) => state.timeline)
+  const selectedTrackId = useSifr((state) => state.selectedTrackId)
+  const compilationName = useSifr((state) => state.compilationName)
+  const setCompilationName = useSifr((state) => state.setCompilationName)
+  const setTrackTitle = useSifr((state) => state.setTrackTitle)
+  const setTrackArtist = useSifr((state) => state.setTrackArtist)
   const artwork = useSifr((state) => state.artwork)
   const logo = useSifr((state) => state.logo)
-  const title = useSifr((state) => state.title)
-  const artist = useSifr((state) => state.artist)
-  const setTitle = useSifr((state) => state.setTitle)
-  const setArtist = useSifr((state) => state.setArtist)
-  const loadAudio = useSifr((state) => state.loadAudio)
   const loadImage = useSifr((state) => state.loadImage)
   const loadLogo = useSifr((state) => state.loadLogo)
   const clearLogo = useSifr((state) => state.clearLogo)
 
-  const pickAudio = async (): Promise<void> => {
-    const picked = await window.sifr.openAudio()
-    if (!picked) return
-    await loadAudio(await readPickedFile(picked.path), picked.name)
+  const selectedTrack = tracks.find((track) => track.id === selectedTrackId) ?? null
+  const selectedIndex = selectedTrack
+    ? tracks.findIndex((track) => track.id === selectedTrack.id)
+    : -1
+  const editingTrack = mode === 'single' ? singleTrack : selectedTrack
+  const editingIndex = editingTrack && mode === 'compilation' ? selectedIndex : -1
+
+  const pickSingle = async (): Promise<void> => {
+    const picked = await window.sifr.openAudio(false)
+    const file = picked[0]
+    if (!file) return
+    await loadSingleTrack([
+      { name: file.name, size: file.size, read: () => readPickedFile(file.path) }
+    ])
+  }
+
+  const dropSingle = async (file: File): Promise<void> => {
+    await loadSingleTrack([
+      { name: file.name, size: file.size, read: () => file.arrayBuffer() }
+    ])
   }
 
   const pickImage = async (): Promise<void> => {
     const picked = await window.sifr.openImage()
     if (!picked) return
     await loadImage(await readPickedFile(picked.path), picked.name)
-  }
-
-  const dropAudio = async (file: File): Promise<void> => {
-    await loadAudio(await file.arrayBuffer(), file.name)
   }
 
   const dropImage = async (file: File): Promise<void> => {
@@ -54,20 +69,46 @@ export function SourceRail(): React.JSX.Element {
   return (
     <aside className="rail">
       <section>
-        <div className="section-title">Track</div>
-        <DropZone
-          kind="audio"
-          title={track ? track.name : 'Drop an audio file'}
-          meta={
-            track
-              ? `${formatClock(track.duration)} · ${(track.sampleRate / 1000).toFixed(1)} kHz · ${track.channels === 1 ? 'mono' : 'stereo'}`
-              : 'MP3, WAV, FLAC, M4A, OGG'
-          }
-          filled={Boolean(track)}
-          glyph={<MusicIcon />}
-          onPick={() => void pickAudio()}
-          onFile={(file) => void dropAudio(file)}
-        />
+        <div className="section-title">
+          <span>Tracks</span>
+          <span className="section-meta">
+            {mode === 'single'
+              ? singleTrack
+                ? formatClock(singleTrack.duration)
+                : 'None'
+              : tracks.length > 0
+                ? `${tracks.length} · ${formatClock(timeline?.duration ?? 0)}`
+                : 'None'}
+          </span>
+        </div>
+        <div className="mode-switch">
+          <Segmented
+            options={[
+              { value: 'single', label: 'Single' },
+              { value: 'compilation', label: 'Compilation' }
+            ]}
+            value={mode}
+            onChange={(value) => setMode(value as 'single' | 'compilation')}
+            ariaLabel="Track mode"
+          />
+        </div>
+        {mode === 'single' ? (
+          <DropZone
+            kind="audio"
+            title={singleTrack ? singleTrack.name : 'Drop an audio file'}
+            meta={
+              singleTrack
+                ? `${formatClock(singleTrack.duration)} · ${(singleTrack.sampleRate / 1000).toFixed(1)} kHz · ${singleTrack.channels === 1 ? 'mono' : 'stereo'}`
+                : 'MP3, WAV, FLAC, M4A, OGG'
+            }
+            filled={Boolean(singleTrack)}
+            glyph={<MusicIcon />}
+            onPick={() => void pickSingle()}
+            onFile={(file) => void dropSingle(file)}
+          />
+        ) : (
+          <TrackList />
+        )}
       </section>
 
       <section>
@@ -119,29 +160,54 @@ export function SourceRail(): React.JSX.Element {
 
       <section>
         <div className="section-title">Text</div>
-        <label className="field">
-          <span className="field-label">Title</span>
-          <input
-            className="field-input"
-            value={title}
-            placeholder="Song title"
-            onChange={(event) => setTitle(event.target.value)}
-            spellCheck={false}
-          />
-        </label>
-        <label className="field">
-          <span className="field-label">Artist</span>
-          <input
-            className="field-input"
-            value={artist}
-            placeholder="Artist"
-            onChange={(event) => setArtist(event.target.value)}
-            spellCheck={false}
-          />
-        </label>
-        <p className="hint">
-          Read from the file&apos;s tags where available. Everything stays on this machine.
-        </p>
+
+        {mode === 'compilation' && (
+          <label className="field">
+            <span className="field-label">Compilation name</span>
+            <input
+              className="field-input"
+              value={compilationName}
+              placeholder="Sifr compilation"
+              onChange={(event) => setCompilationName(event.target.value)}
+              spellCheck={false}
+            />
+          </label>
+        )}
+
+        {editingTrack ? (
+          <>
+            {mode === 'compilation' && (
+              <div className="field-label track-edit-label">
+                Track {editingIndex + 1} · {formatClock(editingTrack.duration)}
+              </div>
+            )}
+            <label className="field">
+              <span className="field-label">Title</span>
+              <input
+                className="field-input"
+                value={editingTrack.title}
+                placeholder="Song title"
+                onChange={(event) => setTrackTitle(editingTrack.id, event.target.value)}
+                spellCheck={false}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Artist</span>
+              <input
+                className="field-input"
+                value={editingTrack.artist}
+                placeholder="Artist"
+                onChange={(event) => setTrackArtist(editingTrack.id, event.target.value)}
+                spellCheck={false}
+              />
+            </label>
+            <p className="hint">
+              Read from the file&apos;s tags where available. Everything stays on this machine.
+            </p>
+          </>
+        ) : (
+          <p className="hint">Add a track to edit its title and artist.</p>
+        )}
       </section>
     </aside>
   )

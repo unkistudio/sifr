@@ -1,11 +1,12 @@
 import { audioContext } from './decode'
+import type { Timeline } from './timeline'
 
-/** Drives preview playback and reports a sample-accurate playhead. */
+/** Drives preview playback across a compilation and reports a sample-accurate playhead. */
 export class Playback {
   private readonly context: AudioContext
   private readonly gain: GainNode
-  private source: AudioBufferSourceNode | null = null
-  private buffer: AudioBuffer | null = null
+  private sources: AudioBufferSourceNode[] = []
+  private timeline: Timeline | null = null
   private startedAt = 0
   private offset = 0
   private playing = false
@@ -17,7 +18,7 @@ export class Playback {
   }
 
   get duration(): number {
-    return this.buffer?.duration ?? 0
+    return this.timeline?.duration ?? 0
   }
 
   get isPlaying(): boolean {
@@ -29,25 +30,35 @@ export class Playback {
     return Math.min(this.duration, this.offset + (this.context.currentTime - this.startedAt))
   }
 
-  load(buffer: AudioBuffer | null): void {
+  load(timeline: Timeline | null): void {
     this.halt()
-    this.buffer = buffer
+    this.timeline = timeline
     this.offset = 0
   }
 
   async play(): Promise<void> {
-    if (!this.buffer || this.playing) return
+    if (!this.timeline || this.playing || this.duration <= 0) return
     if (this.context.state === 'suspended') await this.context.resume()
+    if (this.offset >= this.duration - 0.03) this.offset = 0
 
-    const source = this.context.createBufferSource()
-    source.buffer = this.buffer
-    source.connect(this.gain)
+    // `time` is offset + (currentTime - startedAt), so startedAt is the context
+    // time at which the requested offset begins. Subtracting offset here would
+    // count it twice and make playback jump ahead.
+    const now = this.context.currentTime
+    this.startedAt = now
 
-    const startAt = this.offset >= this.duration - 0.03 ? 0 : this.offset
-    this.offset = startAt
-    this.startedAt = this.context.currentTime
-    source.start(0, startAt)
-    this.source = source
+    for (const segment of this.timeline.segments) {
+      if (segment.end <= this.offset) continue
+      const within = Math.max(0, this.offset - segment.start)
+      if (within >= segment.end - segment.start) continue
+
+      const source = this.context.createBufferSource()
+      source.buffer = segment.track.buffer
+      source.connect(this.gain)
+      source.start(now + Math.max(0, segment.start - this.offset), within)
+      this.sources.push(source)
+    }
+
     this.playing = true
   }
 
@@ -71,15 +82,15 @@ export class Playback {
   }
 
   private halt(): void {
-    if (this.source) {
+    for (const source of this.sources) {
       try {
-        this.source.stop()
+        source.stop()
       } catch {
         /* already stopped */
       }
-      this.source.disconnect()
-      this.source = null
+      source.disconnect()
     }
+    this.sources = []
     this.playing = false
   }
 }

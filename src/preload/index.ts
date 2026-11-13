@@ -9,7 +9,7 @@ ipcRenderer.on('ffmpeg:progress', (_event, progress: TranscodeProgress) => {
 })
 
 const api: SifrApi = {
-  openAudio: () => ipcRenderer.invoke('dialog:audio'),
+  openAudio: (multiple) => ipcRenderer.invoke('dialog:audio', multiple),
   openImage: () => ipcRenderer.invoke('dialog:image'),
   openLogo: () => ipcRenderer.invoke('dialog:logo'),
   readFile: (path) => ipcRenderer.invoke('fs:read', path),

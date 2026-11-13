@@ -18,13 +18,8 @@ import { canRenderHdr, createTarget, releaseTarget, type RenderTarget } from './
 import type { Palette, Rgb } from '../artwork/palette'
 import type { Artwork } from '../artwork/image'
 import type { Logo, LogoPosition } from '../artwork/logo'
-import {
-  createRowSampler,
-  readRow,
-  readScalar,
-  type Analysis,
-  type RowSampler
-} from '../audio/analyse'
+import { createRowSampler, readRow, readScalar, type RowSampler } from '../audio/analyse'
+import { findSegment, type Timeline } from '../audio/timeline'
 
 export type StyleState = {
   density: number
@@ -83,8 +78,6 @@ export const DEFAULT_STYLE: StyleState = {
 export type FrameInput = {
   time: number
   duration: number
-  title: string
-  artist: string
   palette: Palette
   style: StyleState
   logo: Logo | null
@@ -235,14 +228,14 @@ export class VisualScene {
   private artworkWidth = 1
   private artworkHeight = 1
 
-  private analysis: Analysis | null = null
+  private timeline: Timeline | null = null
   private sampler: RowSampler = createRowSampler(64)
   private bandScratch = new Float32Array(64)
   private peakScratch = new Float32Array(64)
   private smoothBands = new Float32Array(MAX_SIDE)
 
   private waveform: WaveformArt | null = null
-  private waveformAnalysis: Analysis | null = null
+  private waveformTimeline: Timeline | null = null
   private waveformAccent = ''
 
   private constructor(width: number, height: number, target?: HTMLCanvasElement) {
@@ -426,12 +419,11 @@ export class VisualScene {
     return new VisualScene(width, height, target)
   }
 
-  setAnalysis(analysis: Analysis | null): void {
-    this.analysis = analysis
+  setTimeline(timeline: Timeline | null): void {
+    this.timeline = timeline
     this.waveform = null
-    this.waveformAnalysis = null
+    this.waveformTimeline = null
     this.waveformAccent = ''
-    if (analysis) this.applyDensity(this.sampler.count)
   }
 
   setArtwork(artwork: Artwork | null): void {
@@ -473,23 +465,23 @@ export class VisualScene {
   }
 
   private ensureWaveform(accent: Rgb): void {
-    if (!this.analysis) {
+    if (!this.timeline || this.timeline.waveform.length === 0) {
       this.waveform = null
       return
     }
     const unit = Math.min(this.width, this.height) / 1080
     const accentKey = rgbCss(accent)
     if (
-      this.waveformAnalysis === this.analysis &&
+      this.waveformTimeline === this.timeline &&
       this.waveformAccent === accentKey &&
       this.waveform
     ) {
       return
     }
-    this.waveformAnalysis = this.analysis
+    this.waveformTimeline = this.timeline
     this.waveformAccent = accentKey
     this.waveform = buildWaveform(
-      this.analysis.waveform,
+      this.timeline.waveform,
       this.width - unit * 156,
       Math.max(8, unit * 52),
       accent
@@ -518,16 +510,35 @@ export class VisualScene {
     const count = this.sampler.count
     const bands = this.bandScratch
     const peaks = this.peakScratch
-    if (this.analysis) {
-      readRow(this.analysis, this.analysis.bands, this.sampler, input.time, bands)
-      readRow(this.analysis, this.analysis.peaks, this.sampler, input.time, peaks)
+    const segment = findSegment(this.timeline, input.time)
+    const localTime = segment ? input.time - segment.start : 0
+    const transitionGain = segment
+      ? Math.min(
+          smoothstep(segment.start, segment.start + 0.3, input.time),
+          1 - smoothstep(segment.end - 0.3, segment.end, input.time)
+        )
+      : 0
+
+    if (segment) {
+      readRow(segment.track.analysis, segment.track.analysis.bands, this.sampler, localTime, bands)
+      readRow(segment.track.analysis, segment.track.analysis.peaks, this.sampler, localTime, peaks)
+      if (transitionGain < 0.999) {
+        for (let index = 0; index < count; index++) {
+          bands[index] *= transitionGain
+          peaks[index] *= transitionGain
+        }
+      }
     } else {
       bands.fill(0)
       peaks.fill(0)
     }
 
-    const bass = this.analysis ? readScalar(this.analysis, this.analysis.bass, input.time) : 0
-    const pulse = this.analysis ? readScalar(this.analysis, this.analysis.pulse, input.time) : 0
+    const bass = segment
+      ? readScalar(segment.track.analysis, segment.track.analysis.bass, localTime) * transitionGain
+      : 0
+    const pulse = segment
+      ? readScalar(segment.track.analysis, segment.track.analysis.pulse, localTime) * transitionGain
+      : 0
     const reactivity = Math.max(0, style.reactivity)
 
     if (style.smoothRing) {
@@ -742,13 +753,21 @@ export class VisualScene {
     context.drawImage(this.glCanvas as CanvasImageSource, 0, 0, width, height)
 
     const overlayOpacity = Math.min(1, 0.45 + smoothstep(0, 0.7, input.time))
+    const textOpacity = segment
+      ? Math.min(
+          smoothstep(segment.start, segment.start + 0.35, input.time),
+          1 - smoothstep(segment.end - 0.35, segment.end, input.time)
+        )
+      : 0
+
     drawOverlay(context, {
       width,
       height,
-      title: style.showTitle ? input.title : '',
-      artist: style.showArtist ? input.artist : '',
+      title: style.showTitle ? (segment?.track.title ?? '') : '',
+      artist: style.showArtist ? (segment?.track.artist ?? '') : '',
       position: style.textPosition,
       opacity: overlayOpacity,
+      textOpacity,
       scale: style.textScale,
       progress,
       elapsed: input.time,
@@ -756,7 +775,8 @@ export class VisualScene {
       accent,
       waveform: this.waveform,
       showWaveform: style.showWaveform,
-      showTimeline: style.showTimeline
+      showTimeline: style.showTimeline,
+      markers: this.timeline?.markers ?? []
     })
 
     if (input.logo) {

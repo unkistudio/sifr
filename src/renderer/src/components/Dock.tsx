@@ -20,9 +20,9 @@ function estimateSeconds(
 }
 
 export function Dock(): React.JSX.Element {
-  const track = useSifr((state) => state.track)
-  const analysis = useSifr((state) => state.analysis)
+  const timeline = useSifr((state) => state.timeline)
   const artwork = useSifr((state) => state.artwork)
+  const busy = useSifr((state) => state.busy)
   const config = useSifr((state) => state.config)
   const patchConfig = useSifr((state) => state.patchConfig)
   const exporting = useSifr((state) => state.exporting)
@@ -34,9 +34,10 @@ export function Dock(): React.JSX.Element {
   const cancelExport = useSifr((state) => state.cancelExport)
 
   const { width, height } = dimensionsFor(config.aspect)
-  const ready = Boolean(track && analysis && artwork)
+  const ready = Boolean(timeline && timeline.segments.length > 0 && artwork && !busy)
   const bitrate = bitrateFor(width, height, config.fps, config.quality)
-  const estimate = track ? estimateSeconds(track.duration, width, height, config.fps) : 0
+  const duration = timeline?.duration ?? 0
+  const estimate = duration > 0 ? estimateSeconds(duration, width, height, config.fps) : 0
   const codecLabel = plan ? plan.label : planError ? 'No encoder available' : 'Checking encoder…'
   const needsFfmpeg =
     ffmpeg?.platform === 'linux' &&

@@ -20,6 +20,8 @@ export type OverlayInput = {
   artist: string
   position: 'bottom' | 'none'
   opacity: number
+  /** Additional opacity for the title/artist, used when tracks change. */
+  textOpacity: number
   scale: number
   progress: number
   elapsed: number
@@ -28,6 +30,7 @@ export type OverlayInput = {
   waveform: WaveformArt | null
   showWaveform: boolean
   showTimeline: boolean
+  markers: number[]
 }
 
 export type LogoInput = {
@@ -197,6 +200,8 @@ export function drawOverlay(context: Context2D, input: OverlayInput): void {
   context.fillStyle = scrim
   context.fillRect(0, scrimTop, width, 330 * unit)
 
+  context.globalAlpha = fade * clamp01(input.textOpacity)
+
   if (titleText) {
     context.textAlign = 'left'
     context.font = `650 ${titleSize}px ${FAMILY}`
@@ -218,6 +223,7 @@ export function drawOverlay(context: Context2D, input: OverlayInput): void {
 
   context.shadowBlur = 0
   context.shadowOffsetY = 0
+  context.globalAlpha = fade
 
   if (showWaveform && input.waveform) {
     const y = waveformTop + rise
@@ -283,6 +289,18 @@ export function drawOverlay(context: Context2D, input: OverlayInput): void {
     context.beginPath()
     context.arc(headX, y, 2.5 * unit, 0, Math.PI * 2)
     context.fill()
+
+    context.fillStyle = 'rgba(255,255,255,0.32)'
+    for (const marker of input.markers) {
+      if (marker <= 0 || marker >= input.duration) continue
+      const markerX = pad + available * (marker / input.duration)
+      context.fillRect(
+        markerX - Math.max(0.5, unit * 0.5),
+        y - 6 * unit,
+        Math.max(1, unit),
+        12 * unit
+      )
+    }
 
     context.font = `500 ${13 * unit}px ${FAMILY}`
     setTracking(context, 0)
