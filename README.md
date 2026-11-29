@@ -87,6 +87,18 @@ above **45 minutes** because every track is decoded and kept in memory for insta
 seeking and export. Tracks that would cross the hard limit are rejected. Single mode
 keeps the normal per-file size limit.
 
+## Projects
+
+**Save** writes the whole session — tracks, artwork, logo, mix order, titles, style
+and export settings — to a single `.sfr` file. The media is embedded, so a project
+still opens after the originals have moved, and nothing is written anywhere except
+the path you pick in the dialog.
+
+**Open** restores a project by re-decoding and re-analysing the audio with the usual
+progress overlay. You can also open one with `Ctrl/Cmd+O`, by dragging a `.sfr` onto
+the window, or by double-clicking a `.sfr` once the packaged app has registered the
+file type. `Ctrl/Cmd+S` saves.
+
 ## YouTube
 
 The YouTube section in the left rail has two tools.
@@ -181,6 +193,7 @@ src/
     core/artwork/  image loading, k-means palette extraction
     core/render/   shaders, framebuffers, scene orchestration, overlay typography
     core/export/   codec probing, frame loop, muxing
+    core/project/  .sfr manifest and media container
     components/    the single-window UI
     store.ts       application state (zustand)
 ```

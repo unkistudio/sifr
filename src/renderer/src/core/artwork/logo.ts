@@ -7,11 +7,14 @@ export type Logo = {
   name: string
   /** Small transparent data URL used for the UI thumbnail. */
   thumb: string
+  /** Original encoded bytes, so the logo can be written into a project file. */
+  source: Uint8Array
 }
 
 const MAX_EDGE = 1200
 
 export async function loadLogo(bytes: ArrayBuffer, name: string): Promise<Logo> {
+  const encoded = new Uint8Array(bytes)
   const source = await createImageBitmap(new Blob([bytes]))
   try {
     if (source.width === 0 || source.height === 0) throw new Error('That image is empty.')
@@ -47,7 +50,7 @@ export async function loadLogo(bytes: ArrayBuffer, name: string): Promise<Logo> 
       thumb = thumbCanvas.toDataURL('image/png')
     }
 
-    return { bitmap: canvas.transferToImageBitmap(), width, height, name, thumb }
+    return { bitmap: canvas.transferToImageBitmap(), width, height, name, thumb, source: encoded }
   } finally {
     source.close()
   }

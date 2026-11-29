@@ -18,9 +18,12 @@ import {
   AUDIO_EXTENSIONS,
   IMAGE_EXTENSIONS,
   LOGO_EXTENSIONS,
+  MAX_PROJECT_BYTES,
+  PROJECT_EXTENSION,
   type ExportSinkInfo,
   type FfmpegInfo,
   type PickedFile,
+  type ProjectFile,
   type TranscodeProgress
 } from '../shared/api'
 import appIcon from '../../build/icon.png?asset'
@@ -128,6 +131,67 @@ function defaultPictureDirectory(): string {
   } catch {
     return app.getPath('home')
   }
+}
+
+function defaultProjectDirectory(): string {
+  try {
+    return app.getPath('documents')
+  } catch {
+    return app.getPath('home')
+  }
+}
+
+function findProjectPath(args: string[]): string | null {
+  let found: string | null = null
+  for (const arg of args) {
+    if (arg.startsWith('-')) continue
+    if (extname(arg).toLowerCase() === `.${PROJECT_EXTENSION}`) found = arg
+  }
+  return found
+}
+
+async function readProjectFile(path: string): Promise<ProjectFile> {
+  const info = await fs.stat(path)
+  if (!info.isFile()) throw new Error('That is not a Sifr project file.')
+  if (info.size > MAX_PROJECT_BYTES) {
+    throw new Error('That project is larger than 1.5 GB.')
+  }
+  const buffer = await fs.readFile(path)
+  return {
+    path,
+    name: basename(path),
+    size: info.size,
+    bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+  }
+}
+
+/** .sfr paths can arrive before the renderer is listening, so keep them queued. */
+let launchProjectPath = findProjectPath(process.argv.slice(1))
+const pendingProjectPaths: string[] = []
+
+function deliverProject(path: string): void {
+  void readProjectFile(path)
+    .then((file) => {
+      const [window] = BrowserWindow.getAllWindows()
+      if (!window || window.isDestroyed()) {
+        pendingProjectPaths.push(path)
+        return
+      }
+      const send = (): void => {
+        if (!window.isDestroyed()) window.webContents.send('project:open', file)
+      }
+      if (window.webContents.isLoadingMainFrame()) {
+        window.webContents.once('did-finish-load', send)
+      } else {
+        send()
+      }
+    })
+    .catch((error) => {
+      dialog.showErrorBox(
+        'Could not open that project',
+        error instanceof Error ? error.message : String(error)
+      )
+    })
 }
 
 function probeFfmpeg(): Promise<FfmpegInfo> {
@@ -505,6 +569,53 @@ function registerIpc(): void {
     await clipboard.write([item])
   })
 
+  ipcMain.handle(
+    'project:save',
+    async (_event, bytes: Uint8Array, defaultName: string): Promise<ExportSinkInfo | null> => {
+      const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      if (buffer.length === 0) throw new Error('The project is empty.')
+      if (buffer.length > MAX_PROJECT_BYTES) {
+        throw new Error('That project is larger than 1.5 GB.')
+      }
+
+      const result = await dialog.showSaveDialog({
+        title: 'Save Sifr project',
+        defaultPath: join(defaultProjectDirectory(), defaultName),
+        filters: [{ name: 'Sifr project', extensions: [PROJECT_EXTENSION] }]
+      })
+      if (result.canceled || !result.filePath) return null
+
+      let filePath = result.filePath
+      const extension = extname(filePath)
+      if (extension.toLowerCase() !== `.${PROJECT_EXTENSION}`) {
+        filePath = extension
+          ? `${filePath.slice(0, -extension.length)}.${PROJECT_EXTENSION}`
+          : `${filePath}.${PROJECT_EXTENSION}`
+      }
+
+      await fs.writeFile(filePath, buffer)
+      const info = await fs.stat(filePath)
+      return { path: filePath, size: info.size }
+    }
+  )
+
+  ipcMain.handle('project:open', async (): Promise<ProjectFile | null> => {
+    const result = await dialog.showOpenDialog({
+      title: 'Open Sifr project',
+      properties: ['openFile'],
+      filters: [{ name: 'Sifr project', extensions: [PROJECT_EXTENSION] }]
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    return await readProjectFile(result.filePaths[0])
+  })
+
+  ipcMain.handle('project:take', async (): Promise<ProjectFile | null> => {
+    const path = launchProjectPath ?? pendingProjectPaths.shift() ?? null
+    launchProjectPath = null
+    if (!path) return null
+    return await readProjectFile(path)
+  })
+
   ipcMain.handle('shell:reveal', async (_event, path: string): Promise<void> => {
     shell.showItemInFolder(path)
   })
@@ -532,12 +643,19 @@ const locked = app.requestSingleInstanceLock()
 if (!locked) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
     const [window] = BrowserWindow.getAllWindows()
     if (window) {
       if (window.isMinimized()) window.restore()
       window.focus()
     }
+    const projectPath = findProjectPath(argv)
+    if (projectPath) deliverProject(projectPath)
+  })
+
+  app.on('open-file', (event, path) => {
+    event.preventDefault()
+    deliverProject(path)
   })
 
   void app.whenReady().then(() => {

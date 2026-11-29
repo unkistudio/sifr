@@ -1,4 +1,5 @@
 import { Segmented } from './Segmented'
+import { OpenIcon, SaveIcon } from './Icons'
 import { useSifr, type Aspect } from '../store'
 import { formatClock } from '../lib/format'
 
@@ -11,14 +12,43 @@ export function TopBar(): React.JSX.Element {
   const compilationName = useSifr((state) => state.compilationName)
   const aspect = useSifr((state) => state.config.aspect)
   const patchConfig = useSifr((state) => state.patchConfig)
+  const busy = useSifr((state) => state.busy)
+  const exporting = useSifr((state) => state.exporting.active)
+  const saveProject = useSifr((state) => state.saveProject)
+  const openProject = useSifr((state) => state.openProject)
   const active = tracks.find((track) => track.id === activeTrackId) ?? null
   const activeIndex = active ? tracks.findIndex((track) => track.id === active.id) : -1
   const total = formatClock(timeline?.duration ?? 0)
+  const blocked = Boolean(busy) || exporting
+  const canSave = Boolean(singleTrack || tracks.length > 0) && !blocked
 
   return (
     <header className="topbar">
       <div className="brand">
         Sifr <span>visualiser</span>
+      </div>
+
+      <div className="project-actions">
+        <button
+          type="button"
+          className="btn-ghost project-button"
+          onClick={() => void openProject()}
+          disabled={blocked}
+          title="Open project (Ctrl+O)"
+        >
+          <OpenIcon />
+          Open
+        </button>
+        <button
+          type="button"
+          className="btn-ghost project-button"
+          onClick={() => void saveProject()}
+          disabled={!canSave}
+          title="Save project (Ctrl+S)"
+        >
+          <SaveIcon />
+          Save
+        </button>
       </div>
 
       <div className="topbar-status">

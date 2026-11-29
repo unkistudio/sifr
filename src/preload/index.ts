@@ -1,11 +1,24 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { SifrApi, TranscodeProgress } from '../shared/api'
+import type { ProjectFile, SifrApi, TranscodeProgress } from '../shared/api'
 
 let progressSeq = 0
 const progressListeners = new Map<number, (progress: TranscodeProgress) => void>()
 
+let projectSeq = 0
+const projectListeners = new Map<number, (file: ProjectFile) => void>()
+const pendingProjects: ProjectFile[] = []
+
 ipcRenderer.on('ffmpeg:progress', (_event, progress: TranscodeProgress) => {
   for (const listener of progressListeners.values()) listener(progress)
+})
+
+ipcRenderer.on('project:open', (_event, file: ProjectFile) => {
+  // A launch file can arrive before React has mounted and subscribed.
+  if (projectListeners.size === 0) {
+    pendingProjects.push(file)
+    return
+  }
+  for (const listener of projectListeners.values()) listener(file)
 })
 
 const api: SifrApi = {
@@ -36,6 +49,22 @@ const api: SifrApi = {
   saveThumbnail: (bytes, defaultName) =>
     ipcRenderer.invoke('thumbnail:save', bytes, defaultName),
   copyImage: (bytes) => ipcRenderer.invoke('thumbnail:copy', bytes),
+  saveProject: (bytes, defaultName) =>
+    ipcRenderer.invoke('project:save', bytes, defaultName),
+  openProject: () => ipcRenderer.invoke('project:open'),
+  takeInitialProject: () => ipcRenderer.invoke('project:take'),
+  onOpenProject: (callback) => {
+    const id = ++projectSeq
+    projectListeners.set(id, callback)
+    while (pendingProjects.length > 0) {
+      const file = pendingProjects.shift()
+      if (file) callback(file)
+    }
+    return id
+  },
+  offOpenProject: (id) => {
+    projectListeners.delete(id)
+  },
   reveal: (path) => ipcRenderer.invoke('shell:reveal', path),
   info: () => ipcRenderer.invoke('app:info')
 }

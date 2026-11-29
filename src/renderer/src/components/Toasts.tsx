@@ -13,15 +13,17 @@ export function Toasts(): React.JSX.Element | null {
       {result && (
         <div className="toast">
           <div className="toast-body">
-            <strong>Export complete</strong>
+            <strong>{result.title ?? 'Export complete'}</strong>
             <p>{result.label}</p>
-            <button
-              type="button"
-              className="toast-action"
-              onClick={() => void window.sifr.reveal(result.path)}
-            >
-              Show in folder
-            </button>
+            {result.path ? (
+              <button
+                type="button"
+                className="toast-action"
+                onClick={() => void window.sifr.reveal(result.path)}
+              >
+                Show in folder
+              </button>
+            ) : null}
           </div>
           <button type="button" onClick={dismissResult} aria-label="Dismiss">
             ×

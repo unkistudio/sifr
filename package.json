@@ -43,6 +43,15 @@
       "out/**/*",
       "package.json"
     ],
+    "fileAssociations": [
+      {
+        "ext": "sfr",
+        "name": "Sifr Project",
+        "description": "Sifr visualiser project",
+        "mimeType": "application/x-sifr-project",
+        "role": "Editor"
+      }
+    ],
     "asar": true,
     "win": {
       "target": [

@@ -101,6 +101,18 @@ select {
   color: var(--muted-2);
 }
 
+.project-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .topbar-status {
   display: flex;
   align-items: center;

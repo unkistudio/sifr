@@ -25,8 +25,17 @@ import {
   MAX_AUDIO_BYTES,
   MAX_IMAGE_BYTES,
   MAX_LOGO_BYTES,
-  type FfmpegInfo
+  PROJECT_EXTENSION,
+  type FfmpegInfo,
+  type ProjectFile
 } from '../../shared/api'
+import {
+  decodeProject,
+  encodeProject,
+  type ProjectSnapshot,
+  type ProjectTrackEntry,
+  type ProjectTrackInput
+} from './core/project/format'
 
 export type Aspect = '16:9' | '9:16' | '1:1'
 export type ExportConfig = { aspect: Aspect; fps: 30 | 60; quality: 'standard' | 'high' }
@@ -40,7 +49,13 @@ export type ExportState = {
   framesPerSecond: number
 }
 
-export type ExportResultInfo = { path: string; size: number; label: string }
+export type ExportResultInfo = {
+  path: string
+  size: number
+  label: string
+  /** Toast heading; defaults to "Export complete". */
+  title?: string
+}
 
 type Busy = { label: string; ratio: number }
 
@@ -94,6 +109,9 @@ type State = {
   loadImage(bytes: ArrayBuffer, name: string): Promise<void>
   loadLogo(bytes: ArrayBuffer, name: string): Promise<void>
   clearLogo(): void
+  saveProject(): Promise<void>
+  openProject(): Promise<void>
+  loadProject(file: ProjectFile): Promise<void>
   runExport(): Promise<void>
   cancelExport(): void
   dismissError(): void
@@ -181,7 +199,8 @@ function makeCompilationTrack(
   track: Track,
   analysis: Analysis,
   item: AudioFileInput,
-  normalise: boolean
+  normalise: boolean,
+  source: Uint8Array
 ): CompilationTrack {
   const naturalGain = naturalGainFor(track.mono, track.peak)
   const buffer = toStereo(track.buffer)
@@ -199,7 +218,55 @@ function makeCompilationTrack(
     sampleRate: track.sampleRate,
     channels: track.channels,
     naturalGain,
-    appliedGain
+    appliedGain,
+    source
+  }
+}
+
+/** Each restored track gets its own buffer so normalisation stays per-track. */
+function copyAudioBuffer(buffer: AudioBuffer): AudioBuffer {
+  if (buffer.numberOfChannels !== 2) return toStereo(buffer)
+  const copy = new AudioBuffer({
+    length: buffer.length,
+    sampleRate: buffer.sampleRate,
+    numberOfChannels: 2
+  })
+  copy.copyToChannel(buffer.getChannelData(0), 0)
+  copy.copyToChannel(buffer.getChannelData(1), 1)
+  return copy
+}
+
+function makeProjectTrack(
+  entry: ProjectTrackEntry,
+  track: Track,
+  analysis: Analysis,
+  source: Uint8Array,
+  buffer: AudioBuffer
+): CompilationTrack {
+  return {
+    id: entry.id,
+    name: entry.name,
+    buffer,
+    analysis,
+    title: entry.title,
+    artist: entry.artist,
+    duration: buffer.duration,
+    sampleRate: track.sampleRate,
+    channels: track.channels,
+    naturalGain: naturalGainFor(track.mono, track.peak),
+    appliedGain: entry.gain,
+    source
+  }
+}
+
+function projectTrack(track: CompilationTrack): ProjectTrackInput {
+  return {
+    id: track.id,
+    name: track.name,
+    title: track.title,
+    artist: track.artist,
+    appliedGain: track.appliedGain,
+    source: track.source
   }
 }
 
@@ -415,7 +482,8 @@ export const useSifr = create<State>()((set, get) => ({
             track,
             analysis,
             item,
-            state.normalise
+            state.normalise,
+            new Uint8Array(bytes)
           )
         )
         total = projected
@@ -480,7 +548,8 @@ export const useSifr = create<State>()((set, get) => ({
         track,
         analysis,
         item,
-        false
+        false,
+        new Uint8Array(bytes)
       )
       const timeline = buildTimeline([singleTrack], 0)
       getPlayback().load(timeline)
@@ -601,14 +670,14 @@ export const useSifr = create<State>()((set, get) => ({
     }
   },
 
-  loadImage: async (bytes) => {
+  loadImage: async (bytes, name) => {
     if (bytes.byteLength > MAX_IMAGE_BYTES) {
       set({ error: 'That image is larger than 80 MB.' })
       return
     }
     set({ busy: { label: 'Reading artwork', ratio: 0.4 }, error: null })
     try {
-      const artwork = await loadArtwork(bytes)
+      const artwork = await loadArtwork(bytes, name)
       set((state) => ({
         artwork,
         busy: null,
@@ -638,6 +707,255 @@ export const useSifr = create<State>()((set, get) => ({
   },
 
   clearLogo: () => set({ logo: null }),
+
+  saveProject: async () => {
+    const state = get()
+    if (state.busy || state.exporting.active) return
+    if (!state.singleTrack && state.tracks.length === 0) {
+      set({ error: 'Add a track before saving a project.' })
+      return
+    }
+
+    set({ busy: { label: 'Building project', ratio: 0.35 }, error: null, result: null })
+    try {
+      let appVersion = 'unknown'
+      try {
+        appVersion = (await window.sifr.info()).version
+      } catch {
+        /* the version is informational only */
+      }
+
+      const snapshot: ProjectSnapshot = {
+        app: appVersion,
+        mode: state.mode,
+        compilationName: state.compilationName,
+        gap: state.gap,
+        normalise: state.normalise,
+        config: state.config,
+        style: state.style,
+        selectedTrackId: state.selectedTrackId,
+        single: state.singleTrack ? projectTrack(state.singleTrack) : null,
+        tracks: state.tracks.map(projectTrack),
+        artwork: state.artwork
+          ? { name: state.artwork.name, source: state.artwork.source }
+          : null,
+        logo: state.logo ? { name: state.logo.name, source: state.logo.source } : null
+      }
+
+      const bytes = encodeProject(snapshot)
+      set({ busy: { label: 'Saving project', ratio: 0.75 } })
+
+      const first = state.timeline?.segments[0]?.track
+      const base =
+        state.mode === 'single' && first
+          ? [first.title || stripExtension(first.name), first.artist]
+              .filter(Boolean)
+              .join(' - ')
+          : state.compilationName || 'Sifr Mix'
+      const name = `${safeFileName(base) || 'sifr project'}.${PROJECT_EXTENSION}`
+
+      const saved = await window.sifr.saveProject(bytes, name)
+      if (!saved) {
+        set({ busy: null })
+        return
+      }
+      const fileName = saved.path.split(/[\\/]/).pop() ?? name
+      set({
+        busy: null,
+        result: {
+          title: 'Project saved',
+          path: saved.path,
+          size: saved.size,
+          label: `${fileName} · ${formatBytes(saved.size)}`
+        }
+      })
+    } catch (error) {
+      set({ busy: null, error: `Could not save that project. ${describe(error)}` })
+    }
+  },
+
+  openProject: async () => {
+    if (get().busy || get().exporting.active) return
+    set({ error: null, result: null })
+    try {
+      const file = await window.sifr.openProject()
+      if (!file) return
+      await get().loadProject(file)
+    } catch (error) {
+      set({ error: `Could not open that project. ${describe(error)}` })
+    }
+  },
+
+  loadProject: async (file) => {
+    const state = get()
+    if (state.busy || state.exporting.active) return
+    if (
+      (state.singleTrack || state.tracks.length > 0) &&
+      !window.confirm('Open this project and replace the current session?')
+    ) {
+      return
+    }
+
+    set({ busy: { label: 'Opening project', ratio: 0.02 }, error: null, result: null })
+    try {
+      const { manifest, blobs } = decodeProject(file.bytes)
+
+      if (manifest.artwork && blobs[manifest.artwork.blob].byteLength > MAX_IMAGE_BYTES) {
+        throw new Error('The artwork in that project is larger than 80 MB.')
+      }
+      if (manifest.logo && blobs[manifest.logo.blob].byteLength > MAX_LOGO_BYTES) {
+        throw new Error('The logo in that project is larger than 20 MB.')
+      }
+
+      const entries = [...manifest.tracks, ...(manifest.single ? [manifest.single] : [])]
+      const firstEntry = new Map<number, ProjectTrackEntry>()
+      const uniqueBlobs: number[] = []
+      for (const entry of entries) {
+        if (firstEntry.has(entry.blob)) continue
+        if (blobs[entry.blob].byteLength > MAX_AUDIO_BYTES) {
+          throw new Error('A track in that project is larger than 600 MB.')
+        }
+        firstEntry.set(entry.blob, entry)
+        uniqueBlobs.push(entry.blob)
+      }
+
+      const tracksByBlob = new Map<number, Track>()
+      const analysisByBlob = new Map<number, Analysis>()
+      const sourceByBlob = new Map<number, Uint8Array>()
+      const share = 0.72 / Math.max(1, uniqueBlobs.length)
+
+      for (let index = 0; index < uniqueBlobs.length; index++) {
+        const blobIndex = uniqueBlobs[index]
+        const entry = firstEntry.get(blobIndex)
+        if (!entry) continue
+        const start = 0.04 + index * share
+        set({
+          busy: {
+            label: `Reading track ${index + 1} of ${uniqueBlobs.length}`,
+            ratio: start
+          }
+        })
+        // Copy the blob so the track does not retain the whole project buffer.
+        const source = blobs[blobIndex].slice()
+        sourceByBlob.set(blobIndex, source)
+        const track = await loadTrack(source.buffer as ArrayBuffer, entry.name)
+        if (track.duration < 1) throw new Error(`“${entry.name}” is shorter than a second.`)
+
+        set({
+          busy: {
+            label: `Analysing track ${index + 1} of ${uniqueBlobs.length}`,
+            ratio: start + share * 0.05
+          }
+        })
+        const analysis = await analyseTrack(track.mono, track.sampleRate, (ratio) => {
+          set({
+            busy: {
+              label: `Analysing track ${index + 1} of ${uniqueBlobs.length}`,
+              ratio: start + share * (0.05 + ratio * 0.9)
+            }
+          })
+        })
+        tracksByBlob.set(blobIndex, track)
+        analysisByBlob.set(blobIndex, analysis)
+      }
+
+      const built = new Map<string, CompilationTrack>()
+      const builtBuffers = new Map<number, AudioBuffer>()
+      const builtGains = new Map<number, number>()
+      const build = (entry: ProjectTrackEntry): CompilationTrack => {
+        const key = `${entry.blob}:${entry.id}`
+        const cached = built.get(key)
+        if (cached) return cached
+
+        const base = tracksByBlob.get(entry.blob)!
+        let buffer = builtBuffers.get(entry.blob)
+        if (!buffer) {
+          // The first entry takes over the decoded buffer; siblings get a copy.
+          buffer = toStereo(base.buffer)
+          if (entry.gain !== 1) applyGain(buffer, entry.gain)
+          builtBuffers.set(entry.blob, buffer)
+          builtGains.set(entry.blob, entry.gain)
+        } else {
+          buffer = copyAudioBuffer(buffer)
+          const applied = builtGains.get(entry.blob) ?? 1
+          if (Math.abs(entry.gain - applied) > 1e-4) applyGain(buffer, entry.gain / applied)
+        }
+
+        const track = makeProjectTrack(
+          entry,
+          base,
+          analysisByBlob.get(entry.blob)!,
+          sourceByBlob.get(entry.blob)!,
+          buffer
+        )
+        built.set(key, track)
+        return track
+      }
+
+      const tracks = manifest.tracks.map(build)
+      const single = manifest.single ? build(manifest.single) : (tracks[0] ?? null)
+
+      let artwork: Artwork | null = null
+      if (manifest.artwork) {
+        set({ busy: { label: 'Reading artwork', ratio: 0.8 } })
+        const source = blobs[manifest.artwork.blob].slice()
+        artwork = await loadArtwork(source.buffer as ArrayBuffer, manifest.artwork.name)
+      }
+
+      let logo: Logo | null = null
+      if (manifest.logo) {
+        set({ busy: { label: 'Reading logo', ratio: 0.86 } })
+        const source = blobs[manifest.logo.blob].slice()
+        logo = await readLogo(source.buffer as ArrayBuffer, manifest.logo.name)
+      }
+
+      const sum = tracks.reduce((total, track) => total + track.duration, 0)
+      if (sum > MAX_COMPILATION_SECONDS) {
+        throw new Error('That mix is longer than 60 minutes.')
+      }
+      const maxGap =
+        tracks.length > 1
+          ? Math.max(0, (MAX_COMPILATION_SECONDS - sum) / (tracks.length - 1))
+          : manifest.gap
+      const gap = Math.min(Math.min(3, maxGap), manifest.gap)
+      const timeline = buildTimeline(
+        manifest.mode === 'single' ? (single ? [single] : []) : tracks,
+        manifest.mode === 'single' ? 0 : gap
+      )
+
+      getPlayback().load(timeline)
+      const trackCount = timeline.segments.length
+      set({
+        mode: manifest.mode,
+        singleTrack: single,
+        tracks,
+        timeline,
+        compilationName: manifest.compilationName,
+        gap: manifest.mode === 'compilation' ? gap : manifest.gap,
+        normalise: manifest.normalise,
+        selectedTrackId:
+          manifest.selectedTrackId && tracks.some((track) => track.id === manifest.selectedTrackId)
+            ? manifest.selectedTrackId
+            : (tracks[0]?.id ?? null),
+        activeTrackId: null,
+        artwork,
+        logo,
+        style: manifest.style,
+        config: manifest.config,
+        busy: null,
+        playbackEpoch: get().playbackEpoch + 1,
+        result: {
+          title: 'Project opened',
+          path: file.path,
+          size: file.size,
+          label: `${file.name} · ${trackCount === 1 ? '1 track' : `${trackCount} tracks`}`
+        }
+      })
+      void get().refreshPlan()
+    } catch (error) {
+      set({ busy: null, error: `Could not open that project. ${describe(error)}` })
+    }
+  },
 
   runExport: async () => {
     const state = get()

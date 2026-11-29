@@ -14,6 +14,8 @@ export type CompilationTrack = {
   naturalGain: number
   /** Gain currently applied to the decoded buffer. */
   appliedGain: number
+  /** Original encoded bytes, so the track can be written into a project file. */
+  source: Uint8Array
 }
 
 export type TimelineSegment = {

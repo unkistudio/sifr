@@ -7,11 +7,15 @@ export type Artwork = {
   height: number
   /** Small data URL used for the UI thumbnail. */
   thumb: string
+  name: string
+  /** Original encoded bytes, so the artwork can be written into a project file. */
+  source: Uint8Array
 }
 
 const MAX_EDGE = 1600
 
-export async function loadArtwork(bytes: ArrayBuffer): Promise<Artwork> {
+export async function loadArtwork(bytes: ArrayBuffer, name: string): Promise<Artwork> {
+  const encoded = new Uint8Array(bytes)
   const source = await createImageBitmap(new Blob([bytes]))
   const scale = Math.min(1, MAX_EDGE / Math.max(source.width, source.height))
   const width = Math.max(1, Math.round(source.width * scale))
@@ -53,5 +57,5 @@ export async function loadArtwork(bytes: ArrayBuffer): Promise<Artwork> {
 
   const bitmap = canvas.transferToImageBitmap()
   const palette = extractPalette(bitmap)
-  return { bitmap, palette, width, height, thumb }
+  return { bitmap, palette, width, height, thumb, name, source: encoded }
 }

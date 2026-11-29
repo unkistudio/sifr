@@ -82,6 +82,33 @@ export function CopyIcon(): React.JSX.Element {
   )
 }
 
+export function OpenIcon(): React.JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M2 4.6c0-.9.7-1.6 1.6-1.6h2.7l1.4 1.6h4.7c.9 0 1.6.7 1.6 1.6v5.2c0 .9-.7 1.6-1.6 1.6H3.6c-.9 0-1.6-.7-1.6-1.6V4.6Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function SaveIcon(): React.JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M3.6 2.5h6.6l2.3 2.3v7.1c0 .9-.7 1.6-1.6 1.6H3.6c-.9 0-1.6-.7-1.6-1.6V4.1c0-.9.7-1.6 1.6-1.6Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <path d="M5.2 2.7h4.4v3.1H5.2zM5.2 9.2h5.6v4.1H5.2z" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  )
+}
+
 export function SpinnerIcon(): React.JSX.Element {
   return (
     <svg

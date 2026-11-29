@@ -9,6 +9,13 @@ export type ExportSinkInfo = {
   size: number
 }
 
+export type ProjectFile = {
+  path: string
+  name: string
+  size: number
+  bytes: Uint8Array
+}
+
 export type RuntimeInfo = {
   version: string
   electron: string
@@ -54,6 +61,11 @@ export type SifrApi = {
   copyText(text: string): Promise<void>
   saveThumbnail(bytes: Uint8Array, defaultName: string): Promise<ExportSinkInfo | null>
   copyImage(bytes: Uint8Array): Promise<void>
+  saveProject(bytes: Uint8Array, defaultName: string): Promise<ExportSinkInfo | null>
+  openProject(): Promise<ProjectFile | null>
+  takeInitialProject(): Promise<ProjectFile | null>
+  onOpenProject(callback: (file: ProjectFile) => void): number
+  offOpenProject(id: number): void
   reveal(path: string): Promise<void>
   info(): Promise<RuntimeInfo>
 }
@@ -79,3 +91,7 @@ export const LOGO_EXTENSIONS = ['png', 'webp', 'avif'] as const
 export const MAX_AUDIO_BYTES = 600 * 1024 * 1024
 export const MAX_IMAGE_BYTES = 80 * 1024 * 1024
 export const MAX_LOGO_BYTES = 20 * 1024 * 1024
+
+/** Sifr project files are self-contained, so they can grow to the size of the media. */
+export const PROJECT_EXTENSION = 'sfr'
+export const MAX_PROJECT_BYTES = 1536 * 1024 * 1024
