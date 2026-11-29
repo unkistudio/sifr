@@ -394,17 +394,34 @@ export const useSifr = create<State>()((set, get) => ({
   setNormalise: (value) => {
     const state = get()
     if (state.busy || state.mode !== 'compilation' || value === state.normalise) return
-    const tracks = state.tracks.map((track) => {
-      const target = value ? track.naturalGain : 1
-      const delta = target / (track.appliedGain || 1)
-      if (Math.abs(delta - 1) > 1e-4) applyGain(track.buffer, delta)
-      return { ...track, appliedGain: target }
+
+    // Restored tracks can share a buffer when they came from the same media,
+    // so apply the gain once per buffer rather than once per playlist row.
+    const buffers = new Map<AudioBuffer, { applied: number; target: number }>()
+    for (const track of state.tracks) {
+      if (buffers.has(track.buffer)) continue
+      buffers.set(track.buffer, {
+        applied: track.appliedGain,
+        target: value ? track.naturalGain : 1
+      })
+    }
+    for (const [buffer, { applied, target }] of buffers) {
+      const delta = target / (applied || 1)
+      if (Math.abs(delta - 1) > 1e-4) applyGain(buffer, delta)
+    }
+
+    const update = (track: CompilationTrack): CompilationTrack => ({
+      ...track,
+      appliedGain: buffers.get(track.buffer)?.target ?? track.appliedGain
     })
+    const tracks = state.tracks.map(update)
+    const singleTrack = state.singleTrack ? update(state.singleTrack) : null
     const timeline = buildTimeline(tracks, state.gap)
     getPlayback().load(timeline)
     set({
       normalise: value,
       tracks,
+      singleTrack,
       timeline,
       activeTrackId: null,
       playbackEpoch: state.playbackEpoch + 1
@@ -859,26 +876,43 @@ export const useSifr = create<State>()((set, get) => ({
         analysisByBlob.set(blobIndex, analysis)
       }
 
+      // Reject an over-long mix before turning repeated references into buffers.
+      const mixDuration = manifest.tracks.reduce(
+        (total, entry) => total + (tracksByBlob.get(entry.blob)?.duration ?? 0),
+        0
+      )
+      if (mixDuration > MAX_COMPILATION_SECONDS) {
+        throw new Error('That mix is longer than 60 minutes.')
+      }
+
       const built = new Map<string, CompilationTrack>()
-      const builtBuffers = new Map<number, AudioBuffer>()
-      const builtGains = new Map<number, number>()
+      const variants = new Map<string, AudioBuffer>()
+      const primaryGains = new Map<number, number>()
+      const primaryBuffers = new Map<number, AudioBuffer>()
       const build = (entry: ProjectTrackEntry): CompilationTrack => {
         const key = `${entry.blob}:${entry.id}`
         const cached = built.get(key)
         if (cached) return cached
 
         const base = tracksByBlob.get(entry.blob)!
-        let buffer = builtBuffers.get(entry.blob)
+        let primaryGain = primaryGains.get(entry.blob)
+        let primaryBuffer = primaryBuffers.get(entry.blob)
+        if (!primaryBuffer) {
+          // The first entry takes over the decoded buffer; other gains get a copy.
+          primaryGain = entry.gain
+          primaryBuffer = toStereo(base.buffer)
+          if (primaryGain !== 1) applyGain(primaryBuffer, primaryGain)
+          primaryGains.set(entry.blob, primaryGain)
+          primaryBuffers.set(entry.blob, primaryBuffer)
+          variants.set(`${entry.blob}:${primaryGain}`, primaryBuffer)
+        }
+
+        const variantKey = `${entry.blob}:${entry.gain}`
+        let buffer = variants.get(variantKey)
         if (!buffer) {
-          // The first entry takes over the decoded buffer; siblings get a copy.
-          buffer = toStereo(base.buffer)
-          if (entry.gain !== 1) applyGain(buffer, entry.gain)
-          builtBuffers.set(entry.blob, buffer)
-          builtGains.set(entry.blob, entry.gain)
-        } else {
-          buffer = copyAudioBuffer(buffer)
-          const applied = builtGains.get(entry.blob) ?? 1
-          if (Math.abs(entry.gain - applied) > 1e-4) applyGain(buffer, entry.gain / applied)
+          buffer = copyAudioBuffer(primaryBuffer)
+          applyGain(buffer, entry.gain / (primaryGain ?? 1))
+          variants.set(variantKey, buffer)
         }
 
         const track = makeProjectTrack(
@@ -909,13 +943,9 @@ export const useSifr = create<State>()((set, get) => ({
         logo = await readLogo(source.buffer as ArrayBuffer, manifest.logo.name)
       }
 
-      const sum = tracks.reduce((total, track) => total + track.duration, 0)
-      if (sum > MAX_COMPILATION_SECONDS) {
-        throw new Error('That mix is longer than 60 minutes.')
-      }
       const maxGap =
         tracks.length > 1
-          ? Math.max(0, (MAX_COMPILATION_SECONDS - sum) / (tracks.length - 1))
+          ? Math.max(0, (MAX_COMPILATION_SECONDS - mixDuration) / (tracks.length - 1))
           : manifest.gap
       const gap = Math.min(Math.min(3, maxGap), manifest.gap)
       const timeline = buildTimeline(

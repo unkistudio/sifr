@@ -1,4 +1,5 @@
 import { MAX_PROJECT_BYTES } from '../../../../shared/api'
+import { MAX_COMPILATION_SECONDS } from '../audio/timeline'
 import { DEFAULT_STYLE, type StyleState } from '../render/scene'
 import type { LogoPosition } from '../artwork/logo'
 
@@ -18,6 +19,12 @@ import type { LogoPosition } from '../artwork/logo'
 const MAGIC = [0x53, 0x46, 0x52, 0x50]
 const FORMAT = 'sifr-project'
 export const PROJECT_VERSION = 1
+
+/**
+ * A valid mix cannot exceed this many tracks: 60 minutes holds at most 3,600
+ * one-second tracks. Bounding the manifest avoids walking a hostile entry list.
+ */
+const MAX_TRACK_ENTRIES = MAX_COMPILATION_SECONDS
 
 export type ProjectConfig = {
   aspect: '16:9' | '9:16' | '1:1'
@@ -323,9 +330,13 @@ function sanitiseManifest(raw: unknown): ProjectManifest {
   }
 
   const rawTracks = Array.isArray(raw.tracks) ? raw.tracks : []
+  if (rawTracks.length > MAX_TRACK_ENTRIES) {
+    throw new Error('That project has too many tracks.')
+  }
+
   const tracks: ProjectTrackEntry[] = []
   const seen = new Set<string>()
-  for (let index = 0; index < rawTracks.length && tracks.length < 200; index++) {
+  for (let index = 0; index < rawTracks.length; index++) {
     const entry = sanitiseTrack(rawTracks[index], index)
     if (!entry) continue
     let id = entry.id
