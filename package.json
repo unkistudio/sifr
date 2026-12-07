@@ -10,13 +10,13 @@
   },
   "license": "MIT",
   "private": true,
-  "homepage": "https://github.com/unkistudio/sifr#readme",
+  "homepage": "https://github.com/unkistudio/sifr-visualiser#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/unkistudio/sifr.git"
+    "url": "git+https://github.com/unkistudio/sifr-visualiser.git"
   },
   "bugs": {
-    "url": "https://github.com/unkistudio/sifr/issues"
+    "url": "https://github.com/unkistudio/sifr-visualiser/issues"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -81,7 +81,7 @@
       {
         "provider": "github",
         "owner": "unkistudio",
-        "repo": "sifr"
+        "repo": "sifr-visualiser"
       }
     ],
     "win": {
