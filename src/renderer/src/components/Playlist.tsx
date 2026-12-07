@@ -1,22 +1,16 @@
-import { useRef, type DragEvent } from 'react'
-import { useSifr, type AudioFileInput } from '../store'
-import { WARN_COMPILATION_SECONDS } from '../core/audio/timeline'
+import { useRef, useState, type DragEvent } from 'react'
+import { useSifr } from '../store'
 import { formatClock } from '../lib/format'
-import { readPickedFile } from '../lib/files'
-import { Slider } from './Slider'
-import { Toggle } from './Toggle'
-import { MusicIcon } from './Icons'
+import { audioInputsFromDrop } from '../lib/trackInput'
 import { AiChip } from './AiChip'
 
-const AUDIO_PATTERN = /\.(mp3|wav|flac|m4a|aac|ogg|oga|opus|aif|aiff)$/i
-
-export function TrackList(): React.JSX.Element {
+export function Playlist(): React.JSX.Element | null {
+  const mode = useSifr((state) => state.mode)
   const tracks = useSifr((state) => state.tracks)
   const timeline = useSifr((state) => state.timeline)
+  const compilationName = useSifr((state) => state.compilationName)
   const selectedTrackId = useSifr((state) => state.selectedTrackId)
   const activeTrackId = useSifr((state) => state.activeTrackId)
-  const gap = useSifr((state) => state.gap)
-  const normalise = useSifr((state) => state.normalise)
   const busy = useSifr((state) => state.busy)
   const aiScanning = useSifr((state) => state.aiScanning)
   const addTracks = useSifr((state) => state.addTracks)
@@ -26,67 +20,62 @@ export function TrackList(): React.JSX.Element {
   const moveTrackTo = useSifr((state) => state.moveTrackTo)
   const clearTracks = useSifr((state) => state.clearTracks)
   const selectTrack = useSifr((state) => state.selectTrack)
-  const setGap = useSifr((state) => state.setGap)
-  const setNormalise = useSifr((state) => state.setNormalise)
+
+  const [collapsed, setCollapsed] = useState(false)
   const dragId = useRef<string | null>(null)
 
-  const pickTracks = async (): Promise<void> => {
-    const picked = await window.sifr.openAudio(true)
-    if (picked.length === 0) return
-    const items: AudioFileInput[] = picked.map((file) => ({
-      name: file.name,
-      size: file.size,
-      read: () => readPickedFile(file.path)
-    }))
-    await addTracks(items)
-  }
+  if (mode !== 'compilation' || tracks.length === 0) return null
+
+  const locked = Boolean(busy)
+  const duration = timeline?.duration ?? 0
 
   const dropTracks = async (event: DragEvent<HTMLDivElement>): Promise<void> => {
     event.preventDefault()
     event.stopPropagation()
-    const files = Array.from(event.dataTransfer.files).filter(
-      (file) => file.type.startsWith('audio/') || AUDIO_PATTERN.test(file.name)
-    )
-    if (files.length === 0) return
-    const items: AudioFileInput[] = files.map((file) => ({
-      name: file.name,
-      size: file.size,
-      read: () => file.arrayBuffer()
-    }))
+    if (locked) return
+    const items = audioInputsFromDrop(event)
+    if (items.length === 0) return
     await addTracks(items)
   }
 
-  const warning = Boolean(timeline && timeline.duration > WARN_COMPILATION_SECONDS)
-  const locked = Boolean(busy)
-
   return (
-    <div className={`track-list${locked ? ' is-locked' : ''}`}>
-      <div
-        className={`track-add${locked ? ' is-disabled' : ''}`}
-        role="button"
-        tabIndex={0}
-        onClick={() => {
-          if (!locked) void pickTracks()
-        }}
-        onKeyDown={(event) => {
-          if (locked) return
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            void pickTracks()
-          }
-        }}
-        onDragOver={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-        }}
-        onDrop={(event) => void dropTracks(event)}
-      >
-        <MusicIcon />
-        <span>Add tracks — drop files or click</span>
+    <section className={`playlist${collapsed ? ' is-collapsed' : ''}`}>
+      <div className="playlist-head">
+        <div className="playlist-title">
+          <span className="playlist-eyebrow">Playlist</span>
+          <span className="playlist-name">{compilationName.trim() || 'Sifr Mix'}</span>
+        </div>
+        <div className="playlist-actions">
+          <span className="section-meta">
+            {tracks.length === 1 ? '1 track' : `${tracks.length} tracks`} ·{' '}
+            {formatClock(duration)}
+          </span>
+          <button
+            type="button"
+            className="track-clear"
+            onClick={clearTracks}
+            disabled={locked}
+          >
+            Clear all
+          </button>
+          <button
+            type="button"
+            className="playlist-toggle"
+            aria-label={collapsed ? 'Expand playlist' : 'Collapse playlist'}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((value) => !value)}
+          >
+            {collapsed ? '▸' : '▾'}
+          </button>
+        </div>
       </div>
 
-      {tracks.length > 0 && (
-        <div className="track-rows">
+      {!collapsed && (
+        <div
+          className="playlist-rows"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => void dropTracks(event)}
+        >
           {tracks.map((track, index) => {
             const selected = track.id === selectedTrackId
             const active = track.id === activeTrackId
@@ -94,7 +83,7 @@ export function TrackList(): React.JSX.Element {
               <div
                 key={track.id}
                 className={`track-row${selected ? ' is-selected' : ''}${active ? ' is-active' : ''}`}
-                draggable
+                draggable={!locked}
                 onDragStart={(event) => {
                   dragId.current = track.id
                   event.dataTransfer.effectAllowed = 'move'
@@ -107,6 +96,7 @@ export function TrackList(): React.JSX.Element {
                 onDrop={(event) => {
                   event.preventDefault()
                   event.stopPropagation()
+                  if (locked) return
                   if (dragId.current) {
                     moveTrackTo(dragId.current, index)
                     dragId.current = null
@@ -181,38 +171,6 @@ export function TrackList(): React.JSX.Element {
           })}
         </div>
       )}
-
-      {tracks.length > 0 && (
-        <button type="button" className="track-clear" onClick={clearTracks}>
-          Clear all tracks
-        </button>
-      )}
-
-      <Slider
-        label="Gap"
-        value={gap}
-        min={0}
-        max={3}
-        step={0.1}
-        format={(value) => `${value.toFixed(1)} s`}
-        hint="Silence between tracks. Set to 0 for a hard cut."
-        onChange={setGap}
-      />
-      <div className="toggle-list">
-        <Toggle
-          label="Normalise loudness"
-          checked={normalise}
-          hint="Even out volume differences between tracks."
-          onChange={setNormalise}
-        />
-      </div>
-
-      {warning && (
-        <p className="compilation-warning">
-          Long mix: over 45 minutes. Loading, previewing and exporting will use a lot of
-          memory and take a long time.
-        </p>
-      )}
-    </div>
+    </section>
   )
 }

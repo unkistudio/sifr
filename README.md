@@ -34,8 +34,9 @@ Every release includes `SHA256SUMS.txt` for verifying downloads.
 4. A now-playing block along the bottom carries the title, artist, track waveform and a
    glowing song timeline — all driven by the playhead — with an optional logo in any
    corner.
-5. Build a mix by adding, reordering and removing tracks, with a gap between
-   tracks and a per-track title/artist that fades in and out automatically.
+5. Build a mix in the playlist under the preview by adding, reordering and removing
+   tracks, with a gap between tracks and a per-track title/artist that fades in and
+   out automatically.
 6. Run a manual **Check AI** on any track — a small local model estimates whether it
    came from Suno, Udio or a similar generator.
 7. Preview it live, then export the whole mix to MP4 (or WebM) at 1080p, 30 or
@@ -106,18 +107,19 @@ export works without a system FFmpeg.
 
 ## Single tracks and mixes
 
-Use the **Single / Mix** switch at the top of the Tracks section. Single mode is
-the original one-track workflow; Mix mode adds the playlist tools. Switching
-keeps both sides, and a single track is carried into the mix (and vice versa)
-when the other side is empty.
+Use the **Single / Mix** switch at the top of the Tracks section on the left. Single
+mode is the original one-track workflow; Mix mode adds the playlist. Switching keeps
+both sides, and a single track is carried into the mix (and vice versa) when the other
+side is empty.
 
-In Mix mode, add several tracks with the **Add tracks** area, using multi-select
-or drag/drop. Drag rows or use the arrow buttons to reorder, click a row to edit its
-title and artist, and set a gap between tracks. The overlay switches to each track's
-title/artist with a short fade, and the timeline marks the track boundaries. The
-background image, logo and visual style are shared by the whole mix. Loudness
-normalisation is available as a toggle (off by default) to even out volume differences
-between tracks.
+In Mix mode, add several tracks with the **Add tracks** area on the left, using
+multi-select or drag/drop. The playlist sits under the preview: drag rows or use the
+arrow buttons to reorder, click a row to edit its title and artist, and adjust the gap
+and loudness in the left rail. The overlay switches to each track's title/artist with a
+short fade, and the timeline marks the track boundaries. The background image, logo and
+visual style are shared by the whole mix. Loudness normalisation is available as a
+toggle (off by default) to even out volume differences between tracks. Use the playlist
+chevron to collapse it when you want more room for the preview.
 
 Mixes are limited to **60 minutes in total**, including gaps. A warning appears
 above **45 minutes** because every track is decoded and kept in memory for instant

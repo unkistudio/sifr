@@ -6,6 +6,7 @@ import { findSegment, type Timeline } from '../core/audio/timeline'
 import { getPlayback, useSifr, type Aspect } from '../store'
 import { formatClock, formatEta } from '../lib/format'
 import { PauseIcon, PlayIcon } from './Icons'
+import { Playlist } from './Playlist'
 
 function previewSize(aspect: Aspect): { width: number; height: number } {
   if (aspect === '9:16') return { width: 720, height: 1280 }
@@ -15,6 +16,8 @@ function previewSize(aspect: Aspect): { width: number; height: number } {
 
 export function PreviewStage(): React.JSX.Element {
   const aspect = useSifr((state) => state.config.aspect)
+  const mode = useSifr((state) => state.mode)
+  const tracks = useSifr((state) => state.tracks)
   const timeline = useSifr((state) => state.timeline)
   const playbackEpoch = useSifr((state) => state.playbackEpoch)
   const busy = useSifr((state) => state.busy)
@@ -151,11 +154,12 @@ export function PreviewStage(): React.JSX.Element {
 
   const duration = timeline?.duration ?? 0
   const hasTracks = Boolean(timeline && timeline.segments.length > 0)
+  const showPlaylist = mode === 'compilation' && tracks.length > 0
   const progress = duration > 0 ? Math.min(1, playhead / duration) : 0
   const percent = `${(progress * 100).toFixed(2)}%`
 
   return (
-    <div className="stage">
+    <div className={`stage${showPlaylist ? ' has-playlist' : ''}`}>
       <div className="stage-frame">
         <div className="stage-shell">
           <canvas ref={canvasRef} className="stage-canvas" width={size.width} height={size.height} />
@@ -263,6 +267,8 @@ export function PreviewStage(): React.JSX.Element {
           {formatClock(playhead)} / {formatClock(duration)}
         </div>
       </div>
+
+      <Playlist />
     </div>
   )
 }
