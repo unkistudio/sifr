@@ -122,6 +122,16 @@ export function StyleRail(): React.JSX.Element {
           hint="How far the background image is zoomed in."
           onChange={(zoom) => patch({ zoom })}
         />
+        <Slider
+          label="Rotation"
+          value={style.backgroundRotation}
+          min={-180}
+          max={180}
+          step={1}
+          format={(value) => `${Math.round(value)}°`}
+          hint="Rotate the background image around the frame centre."
+          onChange={(backgroundRotation) => patch({ backgroundRotation })}
+        />
       </section>
 
       <section>

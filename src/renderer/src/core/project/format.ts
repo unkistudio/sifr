@@ -319,6 +319,7 @@ function sanitiseStyle(raw: unknown): StyleState {
     vignette: numberIn(source.vignette, DEFAULT_STYLE.vignette, 0, 0.9),
     reactivity: numberIn(source.reactivity, DEFAULT_STYLE.reactivity, 0.3, 2),
     zoom: numberIn(source.zoom, DEFAULT_STYLE.zoom, 1, 1.35),
+    backgroundRotation: numberIn(source.backgroundRotation, DEFAULT_STYLE.backgroundRotation, -180, 180),
     particles: numberIn(source.particles, DEFAULT_STYLE.particles, 0, 1),
     aberration: numberIn(source.aberration, DEFAULT_STYLE.aberration, 0, 1),
     discSpin: numberIn(source.discSpin, DEFAULT_STYLE.discSpin, 0, 24),

@@ -32,6 +32,7 @@ export type StyleState = {
   vignette: number
   reactivity: number
   zoom: number
+  backgroundRotation: number
   particles: number
   aberration: number
   discSpin: number
@@ -59,6 +60,7 @@ export const DEFAULT_STYLE: StyleState = {
   vignette: 0.58,
   reactivity: 1,
   zoom: 1.05,
+  backgroundRotation: 0,
   particles: 0.8,
   aberration: 0.35,
   discSpin: 8,
@@ -601,10 +603,19 @@ export class VisualScene {
       }
     }
 
-    const cover: [number, number] =
-      this.artworkAspect > frameAspect
-        ? [frameAspect / this.artworkAspect, 1]
-        : [1, this.artworkAspect / frameAspect]
+    const rotation = (style.backgroundRotation * Math.PI) / 180
+    const rotationCos = Math.abs(Math.cos(rotation))
+    const rotationSin = Math.abs(Math.sin(rotation))
+    const artworkAspect = this.artworkAspect
+    // Cover scale for the rotated image, so no empty corners are exposed.
+    const requiredScale = Math.max(
+      (frameAspect * rotationCos + rotationSin) / artworkAspect,
+      frameAspect * rotationSin + rotationCos
+    )
+    const imageScale: [number, number] = [
+      1 / (requiredScale * artworkAspect),
+      1 / requiredScale
+    ]
     const discCrop: [number, number] =
       this.artworkAspect > 1 ? [1 / this.artworkAspect, 1] : [1, this.artworkAspect]
 
@@ -628,7 +639,8 @@ export class VisualScene {
     gl.uniform1i(this.uniform(background, 'uArtwork'), 0)
     gl.uniform1f(this.uniform(background, 'uHasArtwork'), this.texture ? 1 : 0)
     gl.uniform2f(this.uniform(background, 'uResolution'), width, height)
-    gl.uniform2f(this.uniform(background, 'uCover'), cover[0], cover[1])
+    gl.uniform2f(this.uniform(background, 'uImageScale'), imageScale[0], imageScale[1])
+    gl.uniform1f(this.uniform(background, 'uRotation'), rotation)
     gl.uniform2f(this.uniform(background, 'uTexel'), 1 / this.artworkWidth, 1 / this.artworkHeight)
     gl.uniform1f(this.uniform(background, 'uAspect'), frameAspect)
     gl.uniform1f(this.uniform(background, 'uZoom'), zoom)

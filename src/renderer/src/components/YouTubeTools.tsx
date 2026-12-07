@@ -31,7 +31,7 @@ export function YouTubeTools(): React.JSX.Element {
   const [titleScale, setTitleScale] = useState(0.85)
   const thumbToken = useRef(0)
   const renderedKey = useRef<string | null>(null)
-  const settingsKey = `${blur}|${logoSize}|${titleScale}`
+  const settingsKey = `${blur}|${logoSize}|${titleScale}|${style.backgroundRotation}`
   const upToDate = renderedKey.current === settingsKey
   const busy = generating || !upToDate
 
@@ -115,6 +115,7 @@ export function YouTubeTools(): React.JSX.Element {
         subtitle,
         accentHex,
         blur,
+        backgroundRotation: style.backgroundRotation,
         logoSize,
         titleScale
       })

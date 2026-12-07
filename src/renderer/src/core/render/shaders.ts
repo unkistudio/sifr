@@ -18,10 +18,11 @@ out vec4 fragColor;
 uniform sampler2D uArtwork;
 uniform float uHasArtwork;
 uniform vec2 uResolution;
-uniform vec2 uCover;
+uniform vec2 uImageScale;
 uniform vec2 uTexel;
 uniform float uAspect;
 uniform float uZoom;
+uniform float uRotation;
 uniform vec2 uDrift;
 uniform float uDim;
 uniform float uGrain;
@@ -39,7 +40,17 @@ float hash(vec2 p) {
 }
 
 void main() {
-  vec2 centred = (vUv - 0.5) * uCover / uZoom + 0.5 + uDrift;
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+  float rotationCos = cos(uRotation);
+  float rotationSin = sin(uRotation);
+  vec2 rotated = vec2(
+    p.x * rotationCos + p.y * rotationSin,
+    -p.x * rotationSin + p.y * rotationCos
+  );
+  vec2 centred = rotated * uImageScale / uZoom + 0.5;
+  // ImageBitmap uploads are top-down; flip the sample so the backdrop is upright.
+  centred.y = 1.0 - centred.y;
+  centred += uDrift;
   vec3 color = mix(uBaseBottom, uBaseTop, vUv.y);
 
   if (uHasArtwork > 0.5) {

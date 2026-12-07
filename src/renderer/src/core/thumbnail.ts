@@ -16,6 +16,7 @@ export type ThumbnailInput = {
   subtitle: string
   accentHex: string
   blur: number
+  backgroundRotation: number
   logoSize: number
   titleScale: number
 }
@@ -128,7 +129,14 @@ function drawBackground(context: CanvasRenderingContext2D, input: ThumbnailInput
   const accent = input.accentHex || '#d8cfc0'
 
   if (input.artwork) {
-    const scale = Math.max(WIDTH / input.artwork.width, HEIGHT / input.artwork.height) * 1.08
+    const angle = (input.backgroundRotation * Math.PI) / 180
+    const cos = Math.abs(Math.cos(angle))
+    const sin = Math.abs(Math.sin(angle))
+    const scale =
+      Math.max(
+        (WIDTH * cos + HEIGHT * sin) / input.artwork.width,
+        (WIDTH * sin + HEIGHT * cos) / input.artwork.height
+      ) * 1.08
     const width = input.artwork.width * scale
     const height = input.artwork.height * scale
     const blur = Math.min(24, Math.max(0, input.blur))
@@ -137,13 +145,9 @@ function drawBackground(context: CanvasRenderingContext2D, input: ThumbnailInput
       blur > 0
         ? `blur(${blur}px) brightness(0.68) saturate(0.92)`
         : 'brightness(0.68) saturate(0.92)'
-    context.drawImage(
-      input.artwork.bitmap,
-      (WIDTH - width) / 2,
-      (HEIGHT - height) / 2,
-      width,
-      height
-    )
+    context.translate(WIDTH / 2, HEIGHT / 2)
+    context.rotate(angle)
+    context.drawImage(input.artwork.bitmap, -width / 2, -height / 2, width, height)
     context.restore()
   } else {
     context.fillStyle = '#08080a'
