@@ -3,9 +3,24 @@
   "version": "0.1.0",
   "description": "Turn a track and a background image into an HD music visualiser video.",
   "main": "./out/main/index.js",
-  "author": "Sifr",
-  "license": "UNLICENSED",
+  "desktopName": "sifr.desktop",
+  "author": {
+    "name": "Unki Studio",
+    "url": "https://github.com/unkistudio"
+  },
+  "license": "MIT",
   "private": true,
+  "homepage": "https://github.com/unkistudio/sifr#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unkistudio/sifr.git"
+  },
+  "bugs": {
+    "url": "https://github.com/unkistudio/sifr/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
@@ -13,7 +28,12 @@
     "typecheck": "tsc --noEmit",
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win nsis",
-    "dist:linux": "npm run build && electron-builder --linux"
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:mac": "npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --universal",
+    "preversion": "npm run typecheck",
+    "release:patch": "npm version patch -m \"Release v%s\"",
+    "release:minor": "npm version minor -m \"Release v%s\"",
+    "release:major": "npm version major -m \"Release v%s\""
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -36,12 +56,16 @@
   "build": {
     "appId": "app.sifr.desktop",
     "productName": "Sifr",
+    "copyright": "Copyright © 2026 Unki Studio",
     "directories": {
       "output": "release"
     },
     "files": [
       "out/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      "NOTICE.md",
+      "licenses/**/*"
     ],
     "fileAssociations": [
       {
@@ -53,7 +77,15 @@
       }
     ],
     "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "unkistudio",
+        "repo": "sifr"
+      }
+    ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -63,12 +95,22 @@
         }
       ]
     },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.music",
+      "icon": "build/icon.png",
+      "artifactName": "Sifr-${version}-${arch}.${ext}"
+    },
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "AudioVideo",
       "executableName": "sifr",
+      "syncDesktopName": true,
       "synopsis": "Turn a track and a background image into an HD music visualiser video.",
       "icon": "build/icon.png",
       "artifactName": "Sifr-${version}-${arch}.${ext}"

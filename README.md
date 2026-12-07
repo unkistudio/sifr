@@ -1,8 +1,25 @@
 # Sifr
 
+[![CI](https://github.com/unkistudio/sifr/actions/workflows/ci.yml/badge.svg)](https://github.com/unkistudio/sifr/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/unkistudio/sifr)](https://github.com/unkistudio/sifr/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](#download)
+
 A desktop app that turns one or more tracks, a background image and two lines of text
 into an HD music visualiser video. Everything runs locally — no upload, no account, no
 server.
+
+## Download
+
+Grab the latest build from [Releases](https://github.com/unkistudio/sifr/releases/latest).
+
+| Platform | Asset | Notes |
+| --- | --- | --- |
+| Windows 10/11 (x64) | `Sifr-<version>-setup.exe` | Unsigned; SmartScreen may warn on first run. |
+| Linux (x64) | `Sifr-<version>-x86_64.AppImage` | Needs FUSE 2 on Ubuntu 24.04; see [Linux](#linux). |
+| macOS (Intel / Apple Silicon) | `Sifr-<version>-universal.dmg` | Unsigned universal build; see [macOS](#macos). |
+
+Every release includes `SHA256SUMS.txt` for verifying downloads.
 
 ## What it does
 
@@ -26,21 +43,25 @@ server.
 
 ## Requirements
 
-- Windows 10 or 11 (x64), or a 64-bit Linux distribution via the AppImage
+- Windows 10 or 11 (x64), a 64-bit Linux distribution via the AppImage, or macOS 12+
+  (Intel or Apple Silicon)
 - WebGL 2 and WebCodecs, both of which ship with Electron's Chromium
 - No bundled media binaries. WebM export uses WebCodecs and mediabunny; Linux MP4
   export can use an FFmpeg installed on your system.
 
 ## Commands
 
+Node 24 is required to build (see `.nvmrc`).
+
 ```
-npm install
+npm ci
 npm run dev        # Electron + Vite with hot reload
 npm run typecheck  # tsc --noEmit
 npm run build      # build main, preload and renderer into out/
 npm run dist       # package for the current OS
 npm run dist:win   # Windows NSIS installer in release/
 npm run dist:linux # Linux AppImage in release/
+npm run dist:mac   # macOS universal DMG/ZIP in release/ (run on macOS)
 ```
 
 ## Linux
@@ -68,6 +89,20 @@ sudo pacman -S ffmpeg          # Arch
 The binary must include `libx264` and `aac`. Sifr ships no FFmpeg; if it is missing or
 lacks those encoders, MP4 is disabled and Sifr exports WebM. The dock shows an install
 hint when that happens.
+
+## macOS
+
+`npm run dist:mac` produces a universal DMG and ZIP in `release/` that run on both
+Intel and Apple Silicon Macs. The published builds are unsigned and not notarised, so
+macOS blocks the first launch. Right-click the app and choose **Open**, or clear the
+quarantine flag:
+
+```
+xattr -dr com.apple.quarantine /Applications/Sifr.app
+```
+
+H.264 and AAC encoding use the WebCodecs implementation in Electron's Chromium, so MP4
+export works without a system FFmpeg.
 
 ## Single tracks and mixes
 
@@ -229,3 +264,32 @@ src/
 Files are read only after you pick them: the main process keeps an allow-list of paths
 returned by the open and save dialogs, and refuses everything else. Nothing leaves the
 machine.
+
+## Releasing
+
+Releases are tag-driven. The release workflow checks that the tag matches the version
+in `package.json`, builds Windows, Linux and macOS, and attaches the installers,
+`latest*.yml` metadata and `SHA256SUMS.txt` to a GitHub Release.
+
+```
+npm run release:patch   # or release:minor / release:major
+git push --follow-tags
+```
+
+For the first public release the version is already `0.1.0`, so tag it directly:
+
+```
+git tag -a v0.1.0 -m "Release v0.1.0"
+git push origin v0.1.0
+```
+
+## Contributing
+
+Bug reports and pull requests are welcome. Run `npm ci`, `npm run typecheck` and
+`npm run build` before opening a PR. There is no automated test suite yet.
+
+## License
+
+Sifr is released under the [MIT License](LICENSE). Third-party components, their
+licences and the full OFL/MPL texts are listed in [NOTICE.md](NOTICE.md) and
+[`licenses/`](licenses/).

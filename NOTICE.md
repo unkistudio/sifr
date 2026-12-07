@@ -1,5 +1,8 @@
 # Third-party notices
 
+Sifr itself is released under the MIT License (see `LICENSE`). The full texts
+for the bundled font and library licences are in `licenses/`.
+
 Sifr ships no command-line media tools. There is no ffmpeg binary, no libx264 and no GPL
 code anywhere in the build. Video and audio encoding run through the WebCodecs
 implementation inside Electron, and containers are muxed in JavaScript.
@@ -9,8 +12,8 @@ implementation inside Electron, and containers are muxed in JavaScript.
 | Electron / Chromium | MIT / BSD-3-Clause | Ships as the application runtime; its own notices are included in the packaged app. |
 | React, React DOM | MIT | |
 | zustand | MIT | |
-| mediabunny | MPL-2.0 | Unmodified. Source: https://github.com/Vanilagy/mediabunny |
-| Inter (variable) | OFL-1.1 | Font, bundled with the app. |
+| mediabunny | MPL-2.0 | Unmodified. Source: https://github.com/Vanilagy/mediabunny. Full text: `licenses/mediabunny-MPL-2.0.txt`. |
+| Inter (variable) | OFL-1.1 | Font, bundled with the app. Full text: `licenses/Inter-OFL-1.1.txt`. |
 | AI music detector (fakeprint model) | MIT | Model weights from https://huggingface.co/lofcz/ai-music-detector. Method: D. Afchar et al., "A Fourier Explanation of AI-Music Artifacts", ISMIR 2025. Bundled as a 3,585-weight logistic regression evaluated in TypeScript. |
 
 Codec implementations (H.264, AAC, VP9, Opus) are provided by the platform and by
@@ -52,6 +55,8 @@ user or their distribution.
 
 ## Code signing
 
+The release workflow produces unsigned builds for Windows and macOS.
+
 The `dist:win` script produces an unsigned NSIS installer. Before shipping, add a
 certificate:
 
@@ -62,6 +67,13 @@ npm run dist:win
 ```
 
 Without a signature Windows SmartScreen will warn on first run.
+
+The macOS `.dmg` and `.zip` are unsigned and not notarised, so Gatekeeper will
+block the first launch. Right-click the app and choose **Open**, or run:
+
+```
+xattr -dr com.apple.quarantine /Applications/Sifr.app
+```
 
 The `dist:linux` AppImage is unsigned as well. Linux does not require a signature for
 direct downloads; add one if you later distribute through a repository or store that
