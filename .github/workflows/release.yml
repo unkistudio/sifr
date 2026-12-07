@@ -226,6 +226,20 @@ jobs:
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
           name: Sifr ${{ needs.validate.outputs.tag }}
+          body: |
+            ## Downloads
+
+            | Platform | Asset |
+            | --- | --- |
+            | Windows 10/11 (x64) | `Sifr-${{ needs.validate.outputs.version }}-setup.exe` |
+            | Linux (x64) | `Sifr-${{ needs.validate.outputs.version }}-x86_64.AppImage` |
+            | macOS (Intel / Apple Silicon) | `Sifr-${{ needs.validate.outputs.version }}-universal.dmg` |
+
+            The builds are unsigned. Windows SmartScreen may warn on first run; on macOS,
+            right-click the app and choose **Open**, or run
+            `xattr -dr com.apple.quarantine /Applications/Sifr.app`.
+
+            Verify downloads with `SHA256SUMS.txt`.
           generate_release_notes: true
           prerelease: ${{ contains(needs.validate.outputs.tag, '-') }}
           fail_on_unmatched_files: true
