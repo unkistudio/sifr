@@ -854,7 +854,7 @@ export const useSifr = create<State>()((set, get) => ({
               .filter(Boolean)
               .join(' - ')
           : state.compilationName || 'Sifr Mix'
-      const name = `${safeFileName(base) || 'sifr project'}.${PROJECT_EXTENSION}`
+      const name = `${safeFileName(base) || 'sifr-visualiser'}.${PROJECT_EXTENSION}`
 
       const saved = await window.sifr.saveProject(bytes, name)
       if (!saved) {
@@ -1136,7 +1136,7 @@ export const useSifr = create<State>()((set, get) => ({
         : safeFileName(state.compilationName || 'Sifr Mix')
     const containers = [...new Set(options.map((option) => option.container))]
     const destination = await window.sifr.chooseExportPath(
-      `${base || 'sifr visualiser'}.${preferred.container}`,
+      `${base || 'sifr-visualiser'}.${preferred.container}`,
       containers
     )
     if (!destination) return

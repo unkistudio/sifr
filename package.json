@@ -55,7 +55,7 @@
   },
   "build": {
     "appId": "app.sifr.desktop",
-    "productName": "Sifr",
+    "productName": "Sifr Visualiser",
     "copyright": "Copyright © 2026 Unki Studio",
     "directories": {
       "output": "release"
@@ -70,8 +70,8 @@
     "fileAssociations": [
       {
         "ext": "sfr",
-        "name": "Sifr Project",
-        "description": "Sifr visualiser project",
+        "name": "Sifr Visualiser Project",
+        "description": "Sifr Visualiser project",
         "mimeType": "application/x-sifr-project",
         "role": "Editor"
       }
@@ -102,7 +102,7 @@
       ],
       "category": "public.app-category.music",
       "icon": "build/icon.png",
-      "artifactName": "Sifr-${version}-${arch}.${ext}"
+      "artifactName": "Sifr-Visualiser-${version}-${arch}.${ext}"
     },
     "linux": {
       "target": [
@@ -113,14 +113,14 @@
       "syncDesktopName": true,
       "synopsis": "Turn a track and a background image into an HD music visualiser video.",
       "icon": "build/icon.png",
-      "artifactName": "Sifr-${version}-${arch}.${ext}"
+      "artifactName": "Sifr-Visualiser-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Sifr-${version}-setup.${ext}"
+      "artifactName": "Sifr-Visualiser-${version}-setup.${ext}"
     }
   }
 }

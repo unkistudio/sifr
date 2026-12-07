@@ -92,6 +92,6 @@ export const MAX_AUDIO_BYTES = 600 * 1024 * 1024
 export const MAX_IMAGE_BYTES = 80 * 1024 * 1024
 export const MAX_LOGO_BYTES = 20 * 1024 * 1024
 
-/** Sifr project files are self-contained, so they can grow to the size of the media. */
+/** Sifr Visualiser project files are self-contained, so they can grow to the size of the media. */
 export const PROJECT_EXTENSION = 'sfr'
 export const MAX_PROJECT_BYTES = 1536 * 1024 * 1024

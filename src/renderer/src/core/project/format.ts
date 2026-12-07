@@ -179,9 +179,9 @@ export function encodeProject(snapshot: ProjectSnapshot): Uint8Array {
 }
 
 export function decodeProject(bytes: Uint8Array): DecodedProject {
-  if (bytes.byteLength < 8) throw new Error('That file is not a Sifr project.')
+  if (bytes.byteLength < 8) throw new Error('That file is not a Sifr Visualiser project.')
   for (let i = 0; i < MAGIC.length; i++) {
-    if (bytes[i] !== MAGIC[i]) throw new Error('That file is not a Sifr project.')
+    if (bytes[i] !== MAGIC[i]) throw new Error('That file is not a Sifr Visualiser project.')
   }
   if (bytes.byteLength > MAX_PROJECT_BYTES) {
     throw new Error('That project is larger than 1.5 GB.')
@@ -342,12 +342,12 @@ function sanitiseStyle(raw: unknown): StyleState {
 
 function sanitiseManifest(raw: unknown): ProjectManifest {
   if (!isRecord(raw) || raw.format !== FORMAT) {
-    throw new Error('That file is not a Sifr project.')
+    throw new Error('That file is not a Sifr Visualiser project.')
   }
   const version = integer(raw.version, 0)
   if (version < 1) throw new Error('That project file is damaged.')
   if (version > PROJECT_VERSION) {
-    throw new Error('That project needs a newer version of Sifr.')
+    throw new Error('That project needs a newer version of Sifr Visualiser.')
   }
 
   const rawTracks = Array.isArray(raw.tracks) ? raw.tracks : []

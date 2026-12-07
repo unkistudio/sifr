@@ -1,4 +1,4 @@
-# Sifr
+# Sifr Visualiser
 
 [![CI](https://github.com/unkistudio/sifr/actions/workflows/ci.yml/badge.svg)](https://github.com/unkistudio/sifr/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/unkistudio/sifr)](https://github.com/unkistudio/sifr/releases/latest)
@@ -15,9 +15,9 @@ Grab the latest build from [Releases](https://github.com/unkistudio/sifr/release
 
 | Platform | Asset | Notes |
 | --- | --- | --- |
-| Windows 10/11 (x64) | `Sifr-<version>-setup.exe` | Unsigned; SmartScreen may warn on first run. |
-| Linux (x64) | `Sifr-<version>-x86_64.AppImage` | Needs FUSE 2 on Ubuntu 24.04; see [Linux](#linux). |
-| macOS (Intel / Apple Silicon) | `Sifr-<version>-universal.dmg` | Unsigned universal build; see [macOS](#macos). |
+| Windows 10/11 (x64) | `Sifr-Visualiser-<version>-setup.exe` | Unsigned; SmartScreen may warn on first run. |
+| Linux (x64) | `Sifr-Visualiser-<version>-x86_64.AppImage` | Needs FUSE 2 on Ubuntu 24.04; see [Linux](#linux). |
+| macOS (Intel / Apple Silicon) | `Sifr-Visualiser-<version>-universal.dmg` | Unsigned universal build; see [macOS](#macos). |
 
 Every release includes `SHA256SUMS.txt` for verifying downloads.
 
@@ -70,16 +70,16 @@ npm run dist:mac   # macOS universal DMG/ZIP in release/ (run on macOS)
 `npm run dist:linux` writes an AppImage to `release/`:
 
 ```
-chmod +x release/Sifr-*.AppImage
-./release/Sifr-*.AppImage
+chmod +x release/Sifr-Visualiser-*.AppImage
+./release/Sifr-Visualiser-*.AppImage
 ```
 
 On Ubuntu 24.04 the AppImage runtime needs FUSE 2 (`sudo apt install libfuse2t64`).
-Without it, run `./release/Sifr-*.AppImage --appimage-extract-and-run`.
+Without it, run `./release/Sifr-Visualiser-*.AppImage --appimage-extract-and-run`.
 
 Chromium on Linux normally exposes VP9 and Opus encoders but not H.264 or AAC, so
-Sifr's built-in encoder produces WebM on Linux. For an Instagram/TikTok-compatible
-H.264/AAC MP4, Sifr can use an FFmpeg you install yourself:
+Sifr Visualiser's built-in encoder produces WebM on Linux. For an Instagram/TikTok-compatible
+H.264/AAC MP4, Sifr Visualiser can use an FFmpeg you install yourself:
 
 ```
 sudo apt install ffmpeg        # Ubuntu/Debian
@@ -87,8 +87,8 @@ sudo dnf install ffmpeg        # Fedora, after enabling RPM Fusion
 sudo pacman -S ffmpeg          # Arch
 ```
 
-The binary must include `libx264` and `aac`. Sifr ships no FFmpeg; if it is missing or
-lacks those encoders, MP4 is disabled and Sifr exports WebM. The dock shows an install
+The binary must include `libx264` and `aac`. Sifr Visualiser ships no FFmpeg; if it is missing or
+lacks those encoders, MP4 is disabled and Sifr Visualiser exports WebM. The dock shows an install
 hint when that happens.
 
 ## macOS
@@ -99,7 +99,7 @@ macOS blocks the first launch. Right-click the app and choose **Open**, or clear
 quarantine flag:
 
 ```
-xattr -dr com.apple.quarantine /Applications/Sifr.app
+xattr -dr com.apple.quarantine "/Applications/Sifr Visualiser.app"
 ```
 
 H.264 and AAC encoding use the WebCodecs implementation in Electron's Chromium, so MP4
@@ -201,7 +201,7 @@ Codecs are negotiated at export time, not assumed. Every rung is verified with
 `VideoEncoder.isConfigSupported` / `AudioEncoder.isConfigSupported` using the exact
 resolution, frame rate and bitrate that will be encoded — including the AAC bitrate ladder
 (320 → 256 → 192 → 160 kbps) and the H.264 profile/level ladder. On Linux, where Chromium
-usually lacks H.264 and AAC, Sifr checks for a system FFmpeg and renders WebM before
+usually lacks H.264 and AAC, Sifr Visualiser checks for a system FFmpeg and renders WebM before
 transcoding it to H.264/AAC MP4. The FFmpeg path uses H.264 High, `yuv420p`, CRF 18,
 AAC-LC at 128 kbps/48 kHz and `+faststart` so the result fits Instagram's limits. The
 dock shows the path that will be used.
@@ -292,6 +292,6 @@ Bug reports and pull requests are welcome. Run `npm ci`, `npm run typecheck` and
 
 ## License
 
-Sifr is released under the [MIT License](LICENSE). Third-party components, their
+Sifr Visualiser is released under the [MIT License](LICENSE). Third-party components, their
 licences and the full OFL/MPL texts are listed in [NOTICE.md](NOTICE.md) and
 [`licenses/`](licenses/).

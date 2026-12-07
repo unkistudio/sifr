@@ -1,9 +1,9 @@
 # Third-party notices
 
-Sifr itself is released under the MIT License (see `LICENSE`). The full texts
+Sifr Visualiser itself is released under the MIT License (see `LICENSE`). The full texts
 for the bundled font and library licences are in `licenses/`.
 
-Sifr ships no command-line media tools. There is no ffmpeg binary, no libx264 and no GPL
+Sifr Visualiser ships no command-line media tools. There is no ffmpeg binary, no libx264 and no GPL
 code anywhere in the build. Video and audio encoding run through the WebCodecs
 implementation inside Electron, and containers are muxed in JavaScript.
 
@@ -48,8 +48,8 @@ SOFTWARE.
 
 ## Optional system FFmpeg
 
-On Linux, Sifr can invoke an FFmpeg binary installed by the user to transcode its WebM
-output into H.264/AAC MP4. FFmpeg is not bundled or distributed with Sifr. The installed
+On Linux, Sifr Visualiser can invoke an FFmpeg binary installed by the user to transcode its WebM
+output into H.264/AAC MP4. FFmpeg is not bundled or distributed with Sifr Visualiser. The installed
 binary, its licence, and any codec patent or licensing obligations are supplied by the
 user or their distribution.
 
@@ -72,7 +72,7 @@ The macOS `.dmg` and `.zip` are unsigned and not notarised, so Gatekeeper will
 block the first launch. Right-click the app and choose **Open**, or run:
 
 ```
-xattr -dr com.apple.quarantine /Applications/Sifr.app
+xattr -dr com.apple.quarantine "/Applications/Sifr Visualiser.app"
 ```
 
 The `dist:linux` AppImage is unsigned as well. Linux does not require a signature for

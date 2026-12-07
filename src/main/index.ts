@@ -30,6 +30,8 @@ import appIcon from '../../build/icon.png?asset'
 
 const isDev = !app.isPackaged
 
+app.setName('Sifr Visualiser')
+
 /** Paths the user explicitly picked, so the renderer cannot read arbitrary files. */
 const readable = new Set<string>()
 const writable = new Set<string>()
@@ -57,7 +59,7 @@ function createWindow(): void {
     minWidth: 1360,
     minHeight: 860,
     show: false,
-    title: 'Sifr',
+    title: 'Sifr Visualiser',
     icon: process.platform === 'linux' ? appIcon : undefined,
     backgroundColor: '#08080a',
     autoHideMenuBar: true,
@@ -152,7 +154,7 @@ function findProjectPath(args: string[]): string | null {
 
 async function readProjectFile(path: string): Promise<ProjectFile> {
   const info = await fs.stat(path)
-  if (!info.isFile()) throw new Error('That is not a Sifr project file.')
+  if (!info.isFile()) throw new Error('That is not a Sifr Visualiser project file.')
   if (info.size > MAX_PROJECT_BYTES) {
     throw new Error('That project is larger than 1.5 GB.')
   }
@@ -287,7 +289,7 @@ function registerIpc(): void {
   ipcMain.handle('dialog:logo', () => pickImage('Choose a logo', LOGO_EXTENSIONS))
 
   ipcMain.handle('fs:read', async (_event, path: string): Promise<Uint8Array> => {
-    if (!readable.has(path)) throw new Error('That file was not opened through Sifr.')
+    if (!readable.has(path)) throw new Error('That file was not opened through Sifr Visualiser.')
     const buffer = await fs.readFile(path)
     return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
   })
@@ -328,7 +330,7 @@ function registerIpc(): void {
   )
 
   ipcMain.handle('export:begin', async (_event, path: string): Promise<{ id: string }> => {
-    if (!writable.has(path)) throw new Error('That destination was not chosen through Sifr.')
+    if (!writable.has(path)) throw new Error('That destination was not chosen through Sifr Visualiser.')
     const handle = await fs.open(path, 'w')
     const id = `sink-${++sinkSeq}`
     sinks.set(id, { handle, path, size: 0 })
@@ -397,10 +399,10 @@ function registerIpc(): void {
       jobId: string
     ): Promise<{ path: string; size: number }> => {
       if (!tempDirs.has(dirname(inputPath))) {
-        throw new Error('That temporary export was not created by Sifr.')
+        throw new Error('That temporary export was not created by Sifr Visualiser.')
       }
       if (!writable.has(outputPath)) {
-        throw new Error('That destination was not chosen through Sifr.')
+        throw new Error('That destination was not chosen through Sifr Visualiser.')
       }
       if (transcodes.has(jobId)) throw new Error('That transcode is already running.')
 
@@ -579,9 +581,9 @@ function registerIpc(): void {
       }
 
       const result = await dialog.showSaveDialog({
-        title: 'Save Sifr project',
+        title: 'Save Sifr Visualiser project',
         defaultPath: join(defaultProjectDirectory(), defaultName),
-        filters: [{ name: 'Sifr project', extensions: [PROJECT_EXTENSION] }]
+        filters: [{ name: 'Sifr Visualiser project', extensions: [PROJECT_EXTENSION] }]
       })
       if (result.canceled || !result.filePath) return null
 
@@ -601,9 +603,9 @@ function registerIpc(): void {
 
   ipcMain.handle('project:open', async (): Promise<ProjectFile | null> => {
     const result = await dialog.showOpenDialog({
-      title: 'Open Sifr project',
+      title: 'Open Sifr Visualiser project',
       properties: ['openFile'],
-      filters: [{ name: 'Sifr project', extensions: [PROJECT_EXTENSION] }]
+      filters: [{ name: 'Sifr Visualiser project', extensions: [PROJECT_EXTENSION] }]
     })
     if (result.canceled || result.filePaths.length === 0) return null
     return await readProjectFile(result.filePaths[0])

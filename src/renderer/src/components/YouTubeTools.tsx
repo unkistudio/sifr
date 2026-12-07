@@ -144,7 +144,7 @@ export function YouTubeTools(): React.JSX.Element {
 
   const saveThumbnail = async (): Promise<void> => {
     if (!preview) return
-    const base = safeFileName(title) || 'Sifr thumbnail'
+    const base = safeFileName(title) || 'Sifr Visualiser thumbnail'
     try {
       const result = await window.sifr.saveThumbnail(preview.bytes, `${base} - thumbnail.jpg`)
       if (result) setSavedPath(result.path)

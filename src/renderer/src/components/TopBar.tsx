@@ -25,7 +25,7 @@ export function TopBar(): React.JSX.Element {
   return (
     <header className="topbar">
       <div className="brand">
-        Sifr <span>visualiser</span>
+        Sifr <span>Visualiser</span>
       </div>
 
       <div className="project-actions">

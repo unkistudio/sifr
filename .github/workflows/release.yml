@@ -234,19 +234,19 @@ jobs:
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
-          name: Sifr ${{ needs.validate.outputs.tag }}
+          name: Sifr Visualiser ${{ needs.validate.outputs.tag }}
           body: |
             ## Downloads
 
             | Platform | Asset |
             | --- | --- |
-            | Windows 10/11 (x64) | `Sifr-${{ needs.validate.outputs.version }}-setup.exe` |
-            | Linux (x64) | `Sifr-${{ needs.validate.outputs.version }}-x86_64.AppImage` |
-            | macOS (Intel / Apple Silicon) | `Sifr-${{ needs.validate.outputs.version }}-universal.dmg` |
+            | Windows 10/11 (x64) | `Sifr-Visualiser-${{ needs.validate.outputs.version }}-setup.exe` |
+            | Linux (x64) | `Sifr-Visualiser-${{ needs.validate.outputs.version }}-x86_64.AppImage` |
+            | macOS (Intel / Apple Silicon) | `Sifr-Visualiser-${{ needs.validate.outputs.version }}-universal.dmg` |
 
             The builds are unsigned. Windows SmartScreen may warn on first run; on macOS,
             right-click the app and choose **Open**, or run
-            `xattr -dr com.apple.quarantine /Applications/Sifr.app`.
+            `xattr -dr com.apple.quarantine "/Applications/Sifr Visualiser.app"`.
 
             Verify downloads with `SHA256SUMS.txt`.
           generate_release_notes: true
