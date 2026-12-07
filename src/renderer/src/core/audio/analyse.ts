@@ -13,7 +13,7 @@ export type Analysis = {
   frameRate: number
   frameCount: number
   bandCount: number
-  /** Smoothed log-band amplitudes, frame-major, 0..~1.35 */
+  /** Smoothed log-band amplitudes, frame-major, 0..1 */
   bands: Float32Array
   /** Decaying peak-hold track per band, same layout as bands */
   peaks: Float32Array
@@ -51,6 +51,94 @@ function maxOf(values: Float32Array): number {
     if (values[i] > max) max = values[i]
   }
   return max
+}
+
+const DB_BUCKETS = 1024
+const DB_RANGE_DB = 96
+const DB_EPSILON = 1e-9
+
+/**
+ * Per-band level statistics. A single global gain makes compressed masters
+ * look uniformly loud, so each band gets its own floor, median and ceiling.
+ */
+function bandStats(
+  bands: Float32Array,
+  frameCount: number,
+  bandCount: number,
+  maxValue: number
+): { floorDb: Float32Array; medianDb: Float32Array; topDb: Float32Array } {
+  const floorDb = new Float32Array(bandCount)
+  const medianDb = new Float32Array(bandCount)
+  const topDb = new Float32Array(bandCount)
+  if (maxValue <= 0 || frameCount <= 0) return { floorDb, medianDb, topDb }
+
+  const dbMax = 20 * Math.log10(maxValue)
+  const dbMin = dbMax - DB_RANGE_DB
+  const span = dbMax - dbMin
+  const scale = (DB_BUCKETS - 1) / span
+  const histograms = new Uint32Array(bandCount * DB_BUCKETS)
+
+  for (let frame = 0; frame < frameCount; frame++) {
+    const row = frame * bandCount
+    for (let b = 0; b < bandCount; b++) {
+      const db = 20 * Math.log10(bands[row + b] + DB_EPSILON)
+      let index = Math.round((db - dbMin) * scale)
+      if (index < 0) index = 0
+      else if (index >= DB_BUCKETS) index = DB_BUCKETS - 1
+      histograms[b * DB_BUCKETS + index]++
+    }
+  }
+
+  const floorTarget = frameCount * 0.2
+  const medianTarget = frameCount * 0.5
+  const topTarget = frameCount * 0.98
+  for (let b = 0; b < bandCount; b++) {
+    const base = b * DB_BUCKETS
+    let seen = 0
+    let floorIndex = 0
+    let medianIndex = 0
+    let topIndex = DB_BUCKETS - 1
+    let foundFloor = false
+    let foundMedian = false
+    let foundTop = false
+    for (let i = 0; i < DB_BUCKETS; i++) {
+      seen += histograms[base + i]
+      if (!foundFloor && seen >= floorTarget) {
+        floorIndex = i
+        foundFloor = true
+      }
+      if (!foundMedian && seen >= medianTarget) {
+        medianIndex = i
+        foundMedian = true
+      }
+      if (seen >= topTarget) {
+        topIndex = i
+        foundTop = true
+        break
+      }
+    }
+    if (!foundFloor) floorIndex = 0
+    if (!foundMedian) medianIndex = floorIndex
+    if (!foundTop) topIndex = DB_BUCKETS - 1
+    floorDb[b] = dbMin + (floorIndex / (DB_BUCKETS - 1)) * span
+    medianDb[b] = dbMin + (medianIndex / (DB_BUCKETS - 1)) * span
+    topDb[b] = dbMin + (topIndex / (DB_BUCKETS - 1)) * span
+  }
+
+  return { floorDb, medianDb, topDb }
+}
+
+/** 1-2-1 blend so neighbouring bands share a similar response curve. */
+function smoothBandStats(values: Float32Array): void {
+  const count = values.length
+  if (count < 3) return
+  let previous = values[0]
+  for (let i = 1; i < count - 1; i++) {
+    const current = values[i]
+    const next = values[i + 1]
+    values[i] = (previous + current * 2 + next) * 0.25
+    previous = current
+  }
 }
 
 /**
@@ -135,13 +223,36 @@ export async function analyseTrack(
     }
   }
 
-  const p98 = percentileOf(bands, 0.98, maxOf(bands))
-  const gain = Math.min(60, Math.max(0.4, p98 > 0 ? 0.92 / p98 : 1))
+  // Map each band around its own median: floor -> 0, median -> 0.3,
+  // ceiling -> 1. A single global gain makes compressed masters look
+  // uniformly loud; per-band ranges restore the shape while sustained
+  // content still has a visible baseline.
+  const { floorDb, medianDb, topDb } = bandStats(
+    bands,
+    frameCount,
+    bandCount,
+    maxOf(bands)
+  )
+  smoothBandStats(floorDb)
+  smoothBandStats(medianDb)
+  smoothBandStats(topDb)
+
+  let globalTopDb = -Infinity
+  for (let b = 0; b < bandCount; b++) {
+    if (topDb[b] > globalTopDb) globalTopDb = topDb[b]
+  }
+  const gateDb = globalTopDb - 50
+  const lowRangeDb = new Float32Array(bandCount)
+  const highRangeDb = new Float32Array(bandCount)
+  for (let b = 0; b < bandCount; b++) {
+    lowRangeDb[b] = Math.max(12, medianDb[b] - floorDb[b])
+    highRangeDb[b] = Math.max(12, topDb[b] - medianDb[b])
+  }
 
   const dt = HOP_SIZE / sampleRate
   const attack = 1 - Math.exp(-dt / 0.012)
-  const release = 1 - Math.exp(-dt / 0.1)
-  const peakFall = 0.022
+  const release = 1 - Math.exp(-dt / 0.08)
+  const peakFall = 0.03
   const heldPeak = new Float32Array(bandCount)
   const previousValue = new Float32Array(bandCount)
 
@@ -149,7 +260,18 @@ export async function analyseTrack(
     const row = frame * bandCount
     let bassSum = 0
     for (let b = 0; b < bandCount; b++) {
-      const target = Math.min(1.35, bands[row + b] * gain)
+      const db = 20 * Math.log10(bands[row + b] + DB_EPSILON)
+      const median = medianDb[b]
+      let target: number
+      if (db <= median) {
+        const below = Math.min(1, Math.max(0, (median - db) / lowRangeDb[b]))
+        target = 0.3 * (1 - below)
+      } else {
+        const above = Math.min(1, Math.max(0, (db - median) / highRangeDb[b]))
+        target = 0.3 + 0.7 * above
+      }
+      const presence = Math.min(1, Math.max(0, (db - gateDb) / 18))
+      target = Math.min(1, Math.max(0, target * presence))
       const before = previousValue[b]
       const response = target > before ? attack : release
       const value = before + (target - before) * response
@@ -163,12 +285,15 @@ export async function analyseTrack(
     bass[frame] = bassSum / bassBands
   }
 
-  const bassGain = Math.min(4, Math.max(0.5, 0.95 / Math.max(0.02, percentileOf(bass, 0.94, maxOf(bass)))))
+  const bassGain = Math.min(
+    2.5,
+    Math.max(0.6, 0.9 / Math.max(0.08, percentileOf(bass, 0.95, maxOf(bass))))
+  )
   const bassAttack = 1 - Math.exp(-dt / 0.008)
-  const bassRelease = 1 - Math.exp(-dt / 0.09)
+  const bassRelease = 1 - Math.exp(-dt / 0.1)
   let bassValue = 0
   for (let frame = 0; frame < frameCount; frame++) {
-    const target = Math.min(1.25, bass[frame] * bassGain)
+    const target = Math.min(1.2, bass[frame] * bassGain)
     const response = target > bassValue ? bassAttack : bassRelease
     bassValue += (target - bassValue) * response
     bass[frame] = bassValue

@@ -93,6 +93,10 @@ const MAX_SIDE = 128
 const MAX_INSTANCES = MAX_SIDE * 2
 const PARTICLE_COUNT = 256
 
+const TRANSIENT_LOOKBACK = 0.03
+const TRANSIENT_GATE = 0.05
+const BAND_GATE = 0.04
+
 function hexToRgb(hex: string): Rgb {
   const value = hex.replace('#', '')
   const full =
@@ -231,6 +235,7 @@ export class VisualScene {
   private timeline: Timeline | null = null
   private sampler: RowSampler = createRowSampler(64)
   private bandScratch = new Float32Array(64)
+  private previousBands = new Float32Array(64)
   private peakScratch = new Float32Array(64)
   private smoothBands = new Float32Array(MAX_SIDE)
 
@@ -461,6 +466,7 @@ export class VisualScene {
     if (this.sampler.count === clamped) return
     this.sampler = createRowSampler(clamped)
     this.bandScratch = new Float32Array(clamped)
+    this.previousBands = new Float32Array(clamped)
     this.peakScratch = new Float32Array(clamped)
   }
 
@@ -509,6 +515,7 @@ export class VisualScene {
 
     const count = this.sampler.count
     const bands = this.bandScratch
+    const previousBands = this.previousBands
     const peaks = this.peakScratch
     const segment = findSegment(this.timeline, input.time)
     const localTime = segment ? input.time - segment.start : 0
@@ -522,14 +529,25 @@ export class VisualScene {
     if (segment) {
       readRow(segment.track.analysis, segment.track.analysis.bands, this.sampler, localTime, bands)
       readRow(segment.track.analysis, segment.track.analysis.peaks, this.sampler, localTime, peaks)
+      // A short look-back gives the bars an attack component, so they jump on
+      // hits instead of simply tracking the current loudness.
+      readRow(
+        segment.track.analysis,
+        segment.track.analysis.bands,
+        this.sampler,
+        Math.max(0, localTime - TRANSIENT_LOOKBACK),
+        previousBands
+      )
       if (transitionGain < 0.999) {
         for (let index = 0; index < count; index++) {
           bands[index] *= transitionGain
+          previousBands[index] *= transitionGain
           peaks[index] *= transitionGain
         }
       }
     } else {
       bands.fill(0)
+      previousBands.fill(0)
       peaks.fill(0)
     }
 
@@ -546,11 +564,9 @@ export class VisualScene {
       for (let index = 0; index < count; index++) {
         const previous = bands[Math.max(0, index - 1)]
         const next = bands[Math.min(count - 1, index + 1)]
-        const blended = (previous + bands[index] * 2 + next) * 0.25
-        smoothBands[index] = Math.pow(
-          Math.min(1.2, Math.max(0, blended * reactivity)),
-          0.68
-        )
+        const blended = (previous + bands[index] * 2 + next) * 0.25 * reactivity
+        const value = Math.min(1.2, Math.max(0, blended))
+        smoothBands[index] = value < BAND_GATE ? 0 : Math.pow(value, 1.15)
       }
     } else {
       const ticks = this.tickData
@@ -559,10 +575,22 @@ export class VisualScene {
         const position = count === 1 ? 0 : index / (count - 1)
         const rightAngle = Math.PI / 2 - position * Math.PI
         const leftAngle = Math.PI / 2 + position * Math.PI
-        const smooth = Math.min(1.15, bands[index] * reactivity)
-        const spiked = Math.pow(Math.max(0, smooth), 0.68)
-        const slope = index > 0 ? Math.max(0, bands[index] - bands[index - 1]) * 0.35 : 0
-        const length = Math.min(1.2, spiked + slope)
+        const left = bands[index > 0 ? index - 1 : index]
+        const right = bands[index < count - 1 ? index + 1 : index]
+        const current = left * 0.15 + bands[index] * 0.7 + right * 0.15
+        const leftBefore = previousBands[index > 0 ? index - 1 : index]
+        const rightBefore = previousBands[index < count - 1 ? index + 1 : index]
+        const before =
+          leftBefore * 0.15 + previousBands[index] * 0.7 + rightBefore * 0.15
+        const present = Math.min(1.15, Math.max(0, current * reactivity))
+        const body = present < BAND_GATE ? 0 : Math.pow(present, 1.25)
+        const transient = Math.max(
+          0,
+          (current - before - TRANSIENT_GATE) * reactivity
+        )
+        const slope =
+          index > 0 ? Math.max(0, bands[index] - bands[index - 1]) * 0.1 * reactivity : 0
+        const length = Math.min(1.2, body + transient * 0.9 + slope)
         const peak = Math.min(1.25, peaks[index] * reactivity)
         ticks[cursor++] = rightAngle
         ticks[cursor++] = length
