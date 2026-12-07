@@ -32,6 +32,11 @@ export type ProjectConfig = {
   quality: 'standard' | 'high'
 }
 
+export type ProjectAiEntry = {
+  probability: number
+  model: string
+}
+
 export type ProjectTrackEntry = {
   id: string
   name: string
@@ -40,6 +45,8 @@ export type ProjectTrackEntry = {
   /** Gain already applied to this track's mix, including loudness normalisation. */
   gain: number
   blob: number
+  /** Cached manual AI check, restored only when the model version matches. */
+  ai: ProjectAiEntry | null
 }
 
 export type ProjectMediaEntry = {
@@ -72,6 +79,7 @@ export type ProjectTrackInput = {
   artist: string
   appliedGain: number
   source: Uint8Array
+  ai: ProjectAiEntry | null
 }
 
 export type ProjectMediaInput = {
@@ -119,7 +127,10 @@ export function encodeProject(snapshot: ProjectSnapshot): Uint8Array {
     title: track.title,
     artist: track.artist,
     gain: track.appliedGain,
-    blob: blobFor(track.source)
+    blob: blobFor(track.source),
+    ai: track.ai
+      ? { probability: track.ai.probability, model: track.ai.model }
+      : null
   })
 
   const manifest: ProjectManifest = {
@@ -255,6 +266,15 @@ function colour(value: unknown, fallback: string): string {
   return fallback
 }
 
+function sanitiseAi(raw: unknown): ProjectAiEntry | null {
+  if (!isRecord(raw)) return null
+  const model = text(raw.model, '', 64)
+  if (!model) return null
+  const probability = numberIn(raw.probability, -1, 0, 1)
+  if (probability < 0) return null
+  return { probability, model }
+}
+
 function sanitiseTrack(raw: unknown, index: number): ProjectTrackEntry | null {
   if (!isRecord(raw)) return null
   const blob = integer(raw.blob, -1)
@@ -265,7 +285,8 @@ function sanitiseTrack(raw: unknown, index: number): ProjectTrackEntry | null {
     title: text(raw.title, '', 512),
     artist: text(raw.artist, '', 512),
     gain: numberIn(raw.gain, 1, 0.01, 8),
-    blob
+    blob,
+    ai: sanitiseAi(raw.ai)
   }
 }
 

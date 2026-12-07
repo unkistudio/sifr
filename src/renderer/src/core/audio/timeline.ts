@@ -1,4 +1,5 @@
 import type { Analysis } from './analyse'
+import type { AiDetection } from './ai/detect'
 
 export type CompilationTrack = {
   id: string
@@ -16,6 +17,8 @@ export type CompilationTrack = {
   appliedGain: number
   /** Original encoded bytes, so the track can be written into a project file. */
   source: Uint8Array
+  /** Manual AI check result, or null until the user asks for one. */
+  ai: AiDetection | null
 }
 
 export type TimelineSegment = {

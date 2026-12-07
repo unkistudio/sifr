@@ -6,6 +6,7 @@ import { readPickedFile } from '../lib/files'
 import { Slider } from './Slider'
 import { Toggle } from './Toggle'
 import { MusicIcon } from './Icons'
+import { AiChip } from './AiChip'
 
 const AUDIO_PATTERN = /\.(mp3|wav|flac|m4a|aac|ogg|oga|opus|aif|aiff)$/i
 
@@ -17,7 +18,9 @@ export function TrackList(): React.JSX.Element {
   const gap = useSifr((state) => state.gap)
   const normalise = useSifr((state) => state.normalise)
   const busy = useSifr((state) => state.busy)
+  const aiScanning = useSifr((state) => state.aiScanning)
   const addTracks = useSifr((state) => state.addTracks)
+  const checkTrackAi = useSifr((state) => state.checkTrackAi)
   const removeTrack = useSifr((state) => state.removeTrack)
   const moveTrack = useSifr((state) => state.moveTrack)
   const moveTrackTo = useSifr((state) => state.moveTrackTo)
@@ -118,8 +121,24 @@ export function TrackList(): React.JSX.Element {
                   <div className="track-title">{track.title || track.name}</div>
                   <div className="track-artist">{track.artist || '—'}</div>
                 </div>
+                <AiChip ai={track.ai} />
                 <span className="track-duration">{formatClock(track.duration)}</span>
                 <div className="track-actions">
+                  {!track.ai && (
+                    <button
+                      type="button"
+                      className="track-action track-action--ai"
+                      aria-label={`Check ${track.title || track.name} for AI`}
+                      disabled={locked || Boolean(aiScanning)}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        selectTrack(track.id)
+                        void checkTrackAi(track.id)
+                      }}
+                    >
+                      {aiScanning === track.id ? '…' : 'AI'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="track-action"

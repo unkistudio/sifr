@@ -3,7 +3,10 @@ import { ImageIcon, MusicIcon } from './Icons'
 import { Segmented } from './Segmented'
 import { TrackList } from './TrackList'
 import { YouTubeTools } from './YouTubeTools'
+import { AiChip } from './AiChip'
+import { InfoTip } from './InfoTip'
 import { useSifr } from '../store'
+import { describeVerdict } from '../core/audio/ai/detect'
 import { formatClock } from '../lib/format'
 import { readPickedFile } from '../lib/files'
 
@@ -24,6 +27,10 @@ export function SourceRail(): React.JSX.Element {
   const loadImage = useSifr((state) => state.loadImage)
   const loadLogo = useSifr((state) => state.loadLogo)
   const clearLogo = useSifr((state) => state.clearLogo)
+  const aiScanning = useSifr((state) => state.aiScanning)
+  const aiProgress = useSifr((state) => state.aiProgress)
+  const checkTrackAi = useSifr((state) => state.checkTrackAi)
+  const busy = useSifr((state) => state.busy)
 
   const selectedTrack = tracks.find((track) => track.id === selectedTrackId) ?? null
   const selectedIndex = selectedTrack
@@ -31,6 +38,7 @@ export function SourceRail(): React.JSX.Element {
     : -1
   const editingTrack = mode === 'single' ? singleTrack : selectedTrack
   const editingIndex = editingTrack && mode === 'compilation' ? selectedIndex : -1
+  const aiChecked = Boolean(editingTrack?.ai)
 
   const pickSingle = async (): Promise<void> => {
     const picked = await window.sifr.openAudio(false)
@@ -205,6 +213,44 @@ export function SourceRail(): React.JSX.Element {
             <p className="hint">
               Read from the file&apos;s tags where available. Everything stays on this machine.
             </p>
+
+            <div className="ai-panel">
+              <div className="ai-panel-head">
+                <span className="field-label">AI check</span>
+                <AiChip ai={editingTrack.ai} />
+                <span className="ai-panel-spacer" />
+                <button
+                  type="button"
+                  className="btn-ghost ai-check"
+                  disabled={Boolean(aiScanning) || Boolean(busy) || aiChecked}
+                  onClick={() => void checkTrackAi(editingTrack.id)}
+                >
+                  {aiScanning === editingTrack.id
+                    ? `Checking ${Math.round(aiProgress * 100)}%`
+                    : editingTrack.ai?.verdict === 'short'
+                      ? 'Too short'
+                      : aiChecked
+                        ? 'Checked'
+                        : 'Check AI'}
+                </button>
+              </div>
+              {editingTrack.ai ? (
+                <p className="ai-note">
+                  {describeVerdict(editingTrack.ai)}
+                  {editingTrack.ai.hints.length > 0
+                    ? ` · Tagged ${editingTrack.ai.hints.join(', ')}`
+                    : ''}
+                  <InfoTip
+                    label="AI detection"
+                    text="Runs locally on the first five minutes. It looks for spectral artifacts from Suno/Udio-class generators, can be wrong on heavily processed or acoustic music, and is an estimate — never proof."
+                  />
+                </p>
+              ) : (
+                <p className="ai-note">
+                  Checks the first five minutes locally. Nothing is uploaded.
+                </p>
+              )}
+            </div>
           </>
         ) : (
           <p className="hint">Add a track to edit its title and artist.</p>

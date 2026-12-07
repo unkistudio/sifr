@@ -23,6 +23,7 @@ export function Dock(): React.JSX.Element {
   const timeline = useSifr((state) => state.timeline)
   const artwork = useSifr((state) => state.artwork)
   const busy = useSifr((state) => state.busy)
+  const aiScanning = useSifr((state) => state.aiScanning)
   const config = useSifr((state) => state.config)
   const patchConfig = useSifr((state) => state.patchConfig)
   const exporting = useSifr((state) => state.exporting)
@@ -34,7 +35,7 @@ export function Dock(): React.JSX.Element {
   const cancelExport = useSifr((state) => state.cancelExport)
 
   const { width, height } = dimensionsFor(config.aspect)
-  const ready = Boolean(timeline && timeline.segments.length > 0 && artwork && !busy)
+  const ready = Boolean(timeline && timeline.segments.length > 0 && artwork && !busy && !aiScanning)
   const bitrate = bitrateFor(width, height, config.fps, config.quality)
   const duration = timeline?.duration ?? 0
   const estimate = duration > 0 ? estimateSeconds(duration, width, height, config.fps) : 0

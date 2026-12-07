@@ -19,7 +19,9 @@ server.
    corner.
 5. Build a mix by adding, reordering and removing tracks, with a gap between
    tracks and a per-track title/artist that fades in and out automatically.
-6. Preview it live, then export the whole mix to MP4 (or WebM) at 1080p, 30 or
+6. Run a manual **Check AI** on any track — a small local model estimates whether it
+   came from Suno, Udio or a similar generator.
+7. Preview it live, then export the whole mix to MP4 (or WebM) at 1080p, 30 or
    60 fps. Copy a chapter-ready YouTube description and generate a 1280×720 thumbnail.
 
 ## Requirements
@@ -86,6 +88,29 @@ Mixes are limited to **60 minutes in total**, including gaps. A warning appears
 above **45 minutes** because every track is decoded and kept in memory for instant
 seeking and export. Tracks that would cross the hard limit are rejected. Single mode
 keeps the normal per-file size limit.
+
+## AI check
+
+Each track has a **Check AI** action — in the track editor, or the small **AI** button
+on a mix row. It runs locally on the first five minutes of the track and never uploads
+anything.
+
+The detector is a 3,585-weight logistic regression over a *fakeprint*: the average
+1–8 kHz spectrum with its lower envelope removed. Neural vocoders used by Suno and Udio
+leave regular peaks there, which human recordings do not.
+
+Results are shown as:
+
+- **AI %** — likely AI-generated
+- **AI? %** — possible, inconclusive
+- **No signal** — no AI signature found
+- **Too short** — under ten seconds
+
+The check is manual and cached for the session; saving a project keeps the result. It
+only recognises generators whose decoder architecture resembles the training data
+(Suno through v5 and Udio through v1.5). It can be wrong on heavily processed,
+remastered or solo-acoustic human music. Treat it as an estimate, never as proof of
+authorship.
 
 ## Projects
 
@@ -190,6 +215,7 @@ src/
   shared/          IPC types shared by both sides
   renderer/src/
     core/audio/    decode, FFT, analysis, ID3 tags, timeline, playlist playback
+    core/audio/ai/ fakeprint extraction and the AI-check model
     core/artwork/  image loading, k-means palette extraction
     core/render/   shaders, framebuffers, scene orchestration, overlay typography
     core/export/   codec probing, frame loop, muxing

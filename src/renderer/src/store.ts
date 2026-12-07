@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 import { loadTrack, type Track } from './core/audio/decode'
 import { analyseTrack, type Analysis } from './core/audio/analyse'
+import { detectAiTrack, verdictFor, type AiDetection } from './core/audio/ai/detect'
+import { readAiHints } from './core/audio/ai/hints'
+import { FAKEPRINT_MODEL_VERSION } from './core/audio/ai/model'
 import { Playback } from './core/audio/playback'
 import {
   buildTimeline,
@@ -85,6 +88,8 @@ type State = {
   ffmpeg: FfmpegInfo | null
   planError: string | null
   busy: Busy | null
+  aiScanning: string | null
+  aiProgress: number
   exporting: ExportState
   error: string | null
   result: ExportResultInfo | null
@@ -99,6 +104,7 @@ type State = {
   setActiveTrack(id: string | null): void
   addTracks(items: AudioFileInput[]): Promise<void>
   loadSingleTrack(items: AudioFileInput[]): Promise<void>
+  checkTrackAi(id: string): Promise<void>
   removeTrack(id: string): void
   moveTrack(id: string, delta: number): void
   moveTrackTo(id: string, targetIndex: number): void
@@ -130,6 +136,7 @@ const idleExport: ExportState = {
 let playbackInstance: Playback | null = null
 let trackToken = 0
 let planToken = 0
+let aiToken = 0
 let cancelRequest: (() => void) | null = null
 
 export function getPlayback(): Playback {
@@ -219,7 +226,8 @@ function makeCompilationTrack(
     channels: track.channels,
     naturalGain,
     appliedGain,
-    source
+    source,
+    ai: null
   }
 }
 
@@ -243,6 +251,17 @@ function makeProjectTrack(
   source: Uint8Array,
   buffer: AudioBuffer
 ): CompilationTrack {
+  const ai: AiDetection | null =
+    entry.ai && entry.ai.model === FAKEPRINT_MODEL_VERSION
+      ? {
+          probability: entry.ai.probability,
+          verdict: verdictFor(entry.ai.probability),
+          hints: readAiHints(source, entry.name),
+          model: entry.ai.model,
+          checkedAt: 0
+        }
+      : null
+
   return {
     id: entry.id,
     name: entry.name,
@@ -255,7 +274,8 @@ function makeProjectTrack(
     channels: track.channels,
     naturalGain: naturalGainFor(track.mono, track.peak),
     appliedGain: entry.gain,
-    source
+    source,
+    ai
   }
 }
 
@@ -266,7 +286,11 @@ function projectTrack(track: CompilationTrack): ProjectTrackInput {
     title: track.title,
     artist: track.artist,
     appliedGain: track.appliedGain,
-    source: track.source
+    source: track.source,
+    ai:
+      track.ai && track.ai.probability !== null
+        ? { probability: track.ai.probability, model: track.ai.model }
+        : null
   }
 }
 
@@ -290,6 +314,8 @@ export const useSifr = create<State>()((set, get) => ({
   ffmpeg: null,
   planError: null,
   busy: null,
+  aiScanning: null,
+  aiProgress: 0,
   exporting: idleExport,
   error: null,
   result: null,
@@ -430,6 +456,57 @@ export const useSifr = create<State>()((set, get) => ({
 
   selectTrack: (id) => set({ selectedTrackId: id }),
   setActiveTrack: (id) => set({ activeTrackId: id }),
+
+  checkTrackAi: async (id) => {
+    const state = get()
+    if (state.aiScanning || state.busy || state.exporting.active) return
+    const track =
+      (state.singleTrack?.id === id ? state.singleTrack : null) ??
+      state.tracks.find((candidate) => candidate.id === id) ??
+      null
+    if (!track) return
+    if (track.ai && track.ai.verdict !== 'short') return
+
+    const token = ++aiToken
+    set({ aiScanning: id, aiProgress: 0, error: null })
+    try {
+      const ai = await detectAiTrack(
+        track.buffer,
+        track.source,
+        track.name,
+        track.appliedGain,
+        (ratio) => {
+          if (token !== aiToken) return
+          set({ aiProgress: ratio })
+        }
+      )
+      if (token !== aiToken) return
+
+      const current = get()
+      const stillThere =
+        current.singleTrack?.id === id || current.tracks.some((candidate) => candidate.id === id)
+      if (!stillThere) {
+        set({ aiScanning: null, aiProgress: 0 })
+        return
+      }
+
+      const patch = (candidate: CompilationTrack): CompilationTrack =>
+        candidate.id === id ? { ...candidate, ai } : candidate
+      set({
+        singleTrack: current.singleTrack ? patch(current.singleTrack) : null,
+        tracks: current.tracks.map(patch),
+        aiScanning: null,
+        aiProgress: 0
+      })
+    } catch (error) {
+      if (token !== aiToken) return
+      set({
+        aiScanning: null,
+        aiProgress: 0,
+        error: `Could not check “${track.name}”. ${describe(error)}`
+      })
+    }
+  },
 
   addTracks: async (items) => {
     if (items.length === 0 || get().busy || get().mode !== 'compilation') return
@@ -586,6 +663,8 @@ export const useSifr = create<State>()((set, get) => ({
   removeTrack: (id) => {
     const state = get()
     if (state.busy || state.mode !== 'compilation') return
+    const cancelsAi = state.aiScanning === id
+    if (cancelsAi) aiToken += 1
     const tracks = state.tracks.filter((track) => track.id !== id)
     const timeline = buildTimeline(tracks, state.gap)
     getPlayback().load(timeline)
@@ -595,6 +674,8 @@ export const useSifr = create<State>()((set, get) => ({
       selectedTrackId:
         state.selectedTrackId === id ? (tracks[0]?.id ?? null) : state.selectedTrackId,
       activeTrackId: null,
+      aiScanning: cancelsAi ? null : state.aiScanning,
+      aiProgress: cancelsAi ? 0 : state.aiProgress,
       playbackEpoch: state.playbackEpoch + 1
     })
   },
@@ -640,15 +721,19 @@ export const useSifr = create<State>()((set, get) => ({
   },
 
   clearTracks: () => {
-    if (get().busy || get().mode !== 'compilation') return
-    const timeline = buildTimeline([], get().gap)
+    const state = get()
+    if (state.busy || state.mode !== 'compilation') return
+    if (state.aiScanning) aiToken += 1
+    const timeline = buildTimeline([], state.gap)
     getPlayback().load(timeline)
     set({
       tracks: [],
       timeline,
       selectedTrackId: null,
       activeTrackId: null,
-      playbackEpoch: get().playbackEpoch + 1
+      aiScanning: null,
+      aiProgress: 0,
+      playbackEpoch: state.playbackEpoch + 1
     })
   },
 
@@ -811,6 +896,11 @@ export const useSifr = create<State>()((set, get) => ({
       !window.confirm('Open this project and replace the current session?')
     ) {
       return
+    }
+
+    if (state.aiScanning) {
+      aiToken += 1
+      set({ aiScanning: null, aiProgress: 0 })
     }
 
     set({ busy: { label: 'Opening project', ratio: 0.02 }, error: null, result: null })
@@ -989,7 +1079,7 @@ export const useSifr = create<State>()((set, get) => ({
 
   runExport: async () => {
     const state = get()
-    if (state.exporting.active || state.busy) return
+    if (state.exporting.active || state.busy || state.aiScanning) return
     if (!state.timeline || state.timeline.segments.length === 0 || !state.artwork) {
       set({ error: 'Add a track and a background image before exporting.' })
       return

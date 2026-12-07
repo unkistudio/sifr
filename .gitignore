@@ -26,6 +26,10 @@ pnpm-debug.log*
 /*.mp4
 /*.webm
 
+# Model source for tools/extract-fakeprint-model.mjs; only the generated
+# src/renderer/src/core/audio/ai/model.ts is committed.
+tools/weights.npz
+
 # Editors and OS
 .vscode/
 .idea/
