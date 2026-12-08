@@ -9,6 +9,10 @@ A desktop app that turns one or more tracks, a background image and two lines of
 into an HD music visualiser video. Everything runs locally — no upload, no account, no
 server.
 
+<p align="center">
+  <img src="docs/screenshots/app.webp" alt="Sifr Visualiser during playback: a neon spectrum ring around the spinning artwork, the now-playing title and waveform, the playlist and the style controls">
+</p>
+
 ## Download
 
 Grab the latest build from [Releases](https://github.com/unkistudio/sifr-visualiser/releases/latest).
@@ -121,6 +125,8 @@ visual style are shared by the whole mix. Loudness normalisation is available as
 toggle (off by default) to even out volume differences between tracks. Use the playlist
 chevron to collapse it when you want more room for the preview.
 
+![Mix playlist with three tracks, the transport bar and per-track reorder controls](docs/screenshots/mix-playlist.webp)
+
 Mixes are limited to **60 minutes in total**, including gaps. A warning appears
 above **45 minutes** because every track is decoded and kept in memory for instant
 seeking and export. Tracks that would cross the hard limit are rejected. Single mode
@@ -148,6 +154,8 @@ only recognises generators whose decoder architecture resembles the training dat
 (Suno through v5 and Udio through v1.5). It can be wrong on heavily processed,
 remastered or solo-acoustic human music. Treat it as an estimate, never as proof of
 authorship.
+
+![AI check result in the track editor showing "No signal"](docs/screenshots/ai-check.webp)
 
 ## Projects
 
@@ -183,6 +191,8 @@ a blurred, dimmed artwork background with the logo top-left and the title bottom
 The preview can be saved or copied to the clipboard, and its background blur, logo size
 and title size can be adjusted before saving.
 
+![YouTube thumbnail generator preview showing the mix name, track count and logo](docs/screenshots/thumbnail.webp)
+
 ## Output
 
 | Setting | Value |
@@ -196,6 +206,8 @@ and title size can be adjusted before saving.
 
 Bitrate scales with pixel rate, so 1080p30 lands near 9 Mbps and the portrait and square
 outputs keep the same quality per pixel.
+
+![Portrait 9:16 preview showing the visualiser laid out for vertical video](docs/screenshots/portrait.webp)
 
 Codecs are negotiated at export time, not assumed. Every rung is verified with
 `VideoEncoder.isConfigSupported` / `AudioEncoder.isConfigSupported` using the exact
