@@ -52,7 +52,7 @@ export function MixSettings(): React.JSX.Element | null {
       </div>
       {warning && (
         <p className="compilation-warning">
-          Long mix: over 45 minutes. Loading, previewing and exporting will use a lot of
+          Long mix: over 60 minutes. Loading, previewing and exporting will use a lot of
           memory and take a long time.
         </p>
       )}

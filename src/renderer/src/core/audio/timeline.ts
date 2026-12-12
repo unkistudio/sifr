@@ -36,8 +36,8 @@ export type Timeline = {
   markers: number[]
 }
 
-export const MAX_COMPILATION_SECONDS = 60 * 60
-export const WARN_COMPILATION_SECONDS = 45 * 60
+export const MAX_COMPILATION_SECONDS = 90 * 60
+export const WARN_COMPILATION_SECONDS = 60 * 60
 
 /** Returns the segment containing a global time, or null while in a gap. */
 export function findSegment(timeline: Timeline | null, time: number): TimelineSegment | null {

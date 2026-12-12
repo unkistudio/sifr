@@ -330,6 +330,7 @@ select {
 }
 
 .track-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -339,7 +340,34 @@ select {
   cursor: pointer;
   transition:
     background 0.15s ease,
-    border-color 0.15s ease;
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.track-row.is-dragging {
+  opacity: 0.45;
+}
+
+.track-row.is-drop-before::before,
+.track-row.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--tint);
+  box-shadow: 0 0 8px rgba(216, 207, 192, 0.35);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.track-row.is-drop-before::before {
+  top: -1px;
+}
+
+.track-row.is-drop-after::after {
+  bottom: -1px;
 }
 
 .track-row:hover {
@@ -1365,6 +1393,10 @@ select {
   height: clamp(140px, 20vh, 210px);
 }
 
+.playlist.is-expanded:not(.is-collapsed) {
+  height: 75%;
+}
+
 .playlist-head {
   flex: none;
   display: flex;
@@ -1423,6 +1455,11 @@ select {
 .playlist-toggle:hover {
   color: var(--text);
   border-color: #3a3a44;
+}
+
+.playlist-toggle[aria-pressed='true'] {
+  background: var(--panel-2);
+  color: var(--text);
 }
 
 .playlist-rows {

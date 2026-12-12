@@ -547,7 +547,7 @@ export const useSifr = create<State>()((set, get) => ({
         const projected = total + (tracks.length > 0 ? gap : 0) + track.duration
         if (projected > MAX_COMPILATION_SECONDS) {
           set({
-            error: `Mixes are limited to 60 minutes. “${item.name}” was not added.`
+            error: `Mixes are limited to 90 minutes. “${item.name}” was not added.`
           })
           break
         }
@@ -972,7 +972,7 @@ export const useSifr = create<State>()((set, get) => ({
         0
       )
       if (mixDuration > MAX_COMPILATION_SECONDS) {
-        throw new Error('That mix is longer than 60 minutes.')
+        throw new Error('That mix is longer than 90 minutes.')
       }
 
       const built = new Map<string, CompilationTrack>()

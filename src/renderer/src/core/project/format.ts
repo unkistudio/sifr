@@ -21,7 +21,7 @@ const FORMAT = 'sifr-project'
 export const PROJECT_VERSION = 1
 
 /**
- * A valid mix cannot exceed this many tracks: 60 minutes holds at most 3,600
+ * A valid mix cannot exceed this many tracks: 90 minutes holds at most 5,400
  * one-second tracks. Bounding the manifest avoids walking a hostile entry list.
  */
 const MAX_TRACK_ENTRIES = MAX_COMPILATION_SECONDS

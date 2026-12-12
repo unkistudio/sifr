@@ -123,12 +123,13 @@ and loudness in the left rail. The overlay switches to each track's title/artist
 short fade, and the timeline marks the track boundaries. The background image, logo and
 visual style are shared by the whole mix. Loudness normalisation is available as a
 toggle (off by default) to even out volume differences between tracks. Use the playlist
-chevron to collapse it when you want more room for the preview.
+chevron to collapse it when you want more room for the preview, or the expand control to
+grow it to three-quarters of the stage while reordering.
 
 ![Mix playlist with three tracks, the transport bar and per-track reorder controls](docs/screenshots/mix-playlist.webp)
 
-Mixes are limited to **60 minutes in total**, including gaps. A warning appears
-above **45 minutes** because every track is decoded and kept in memory for instant
+Mixes are limited to **90 minutes in total**, including gaps. A warning appears
+above **60 minutes** because every track is decoded and kept in memory for instant
 seeking and export. Tracks that would cross the hard limit are rejected. Single mode
 keeps the normal per-file size limit.
 
@@ -202,7 +203,7 @@ and title size can be adjusted before saving.
 | Video | H.264 High profile via WebCodecs, or libx264 via system FFmpeg on Linux (VP9 fallback) |
 | Audio | AAC via WebCodecs or FFmpeg (Opus fallback), streamed from the decoded source |
 | Container | MP4 (native or via system FFmpeg), with WebM as the fallback |
-| Length | One video for the whole mix, up to 60 minutes |
+| Length | One video for the whole mix, up to 90 minutes |
 
 Bitrate scales with pixel rate, so 1080p30 lands near 9 Mbps and the portrait and square
 outputs keep the same quality per pixel.
