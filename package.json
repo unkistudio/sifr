@@ -1,6 +1,6 @@
 {
   "name": "sifr",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Turn a track and a background image into an HD music visualiser video.",
   "main": "./out/main/index.js",
   "desktopName": "sifr.desktop",
